@@ -150,8 +150,7 @@ std::vector<Cookie> import_browser_session(std::string &browser_out,
 		browser_out = "Chromium/Chrome";
 		return cr;
 	}
-	err = "No encontré una sesión de TikTok en tu navegador. Inicia sesión "
-	      "en tiktok.com y vuelve a pulsar el botón.";
+	err = obs_module_text("Browser.NoSession");
 	return {};
 }
 

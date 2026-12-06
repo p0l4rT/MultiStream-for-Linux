@@ -1,5 +1,6 @@
 #include "golive-dialog.hpp"
 #include "../profile-encoder.hpp"
+#include "../i18n.hpp"
 
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -17,22 +18,22 @@ GoLiveDialog::GoLiveDialog(MultiStreamConfig *cfg, bool vertical_available,
 			   QWidget *parent)
 	: QDialog(parent), cfg_(cfg), vertical_available_(vertical_available)
 {
-	setWindowTitle("Iniciar Live");
+	setWindowTitle(T("GoLive.Title"));
 	setMinimumWidth(480);
 
 	auto *root = new QVBoxLayout(this);
 
 	// --- Broadcast info ---
-	auto *infoBox = new QGroupBox("Información de la transmisión", this);
+	auto *infoBox = new QGroupBox(T("GoLive.InfoBox"), this);
 	auto *infoForm = new QFormLayout(infoBox);
 	globalTitle_ = new QLineEdit(QString::fromStdString(cfg_->global_title),
 				     infoBox);
-	globalTitle_->setPlaceholderText("Título del directo");
-	infoForm->addRow("Título", globalTitle_);
+	globalTitle_->setPlaceholderText(T("GoLive.TitlePlaceholder"));
+	infoForm->addRow(T("GoLive.TitleField"), globalTitle_);
 	root->addWidget(infoBox);
 
 	// --- Channels review ---
-	auto *chBox = new QGroupBox("Canales en esta transmisión", this);
+	auto *chBox = new QGroupBox(T("GoLive.ChannelsBox"), this);
 	auto *chLayout = new QVBoxLayout(chBox);
 
 	bool anyEnabled = false;
@@ -54,9 +55,8 @@ GoLiveDialog::GoLiveDialog(MultiStreamConfig *cfg, bool vertical_available,
 		rl->addRow(label);
 
 		if (ch.canvas == Canvas::Vertical && !vertical_available_) {
-			auto *warn = new QLabel(
-				"⚠ Aitum Vertical no disponible; este canal no saldrá.",
-				row);
+			auto *warn = new QLabel(T("GoLive.VerticalUnavailable"),
+						row);
 			warn->setStyleSheet("color:#d9534f;");
 			rl->addRow(warn);
 		}
@@ -66,17 +66,14 @@ GoLiveDialog::GoLiveDialog(MultiStreamConfig *cfg, bool vertical_available,
 		if (ch.mode == Mode::TikTokStudio) {
 			auto *te = new QLineEdit(
 				QString::fromStdString(ch.title), row);
-			te->setPlaceholderText(
-				"Título en TikTok (vacío = usar el general)");
-			rl->addRow("Título TikTok", te);
+			te->setPlaceholderText(T("GoLive.TikTokTitlePlaceholder"));
+			rl->addRow(T("GoLive.TikTokTitle"), te);
 			perTitle_.push_back({ch.id, te});
 		}
 		chLayout->addWidget(row);
 	}
 	if (!anyEnabled) {
-		chLayout->addWidget(new QLabel(
-			"No hay canales activos. Activa al menos uno con su deslizador.",
-			chBox));
+		chLayout->addWidget(new QLabel(T("GoLive.NoChannels"), chBox));
 	}
 	root->addWidget(chBox);
 
@@ -84,15 +81,13 @@ GoLiveDialog::GoLiveDialog(MultiStreamConfig *cfg, bool vertical_available,
 	uploadLabel_ = new QLabel(this);
 	int kbps = estimate_upload_kbps();
 	double mbps = kbps / 1000.0;
-	uploadLabel_->setText(
-		QString("Subida total estimada: <b>%1 Mbps</b> "
-			"(asegúrate de que tu internet lo soporte).")
-			.arg(mbps, 0, 'f', 1));
+	uploadLabel_->setText(T("GoLive.UploadEstimate").arg(mbps, 0, 'f', 1));
 	uploadLabel_->setWordWrap(true);
 	root->addWidget(uploadLabel_);
 
 	auto *buttons = new QDialogButtonBox(this);
-	auto *go = buttons->addButton("Transmitir", QDialogButtonBox::AcceptRole);
+	auto *go = buttons->addButton(T("GoLive.Stream"),
+				      QDialogButtonBox::AcceptRole);
 	buttons->addButton(QDialogButtonBox::Cancel);
 	go->setDefault(true);
 	go->setEnabled(anyEnabled);

@@ -1,4 +1,5 @@
 #include "channel-dialog.hpp"
+#include "../i18n.hpp"
 #include "../tiktok/tiktok-session.hpp"
 #include "../tiktok/tiktok-login.hpp"
 #include "../tiktok/tiktok-browser.hpp"
@@ -21,7 +22,7 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	: QDialog(parent), channel_(std::move(channel)),
 	  vertical_available_(vertical_available)
 {
-	setWindowTitle(channel_.id.empty() ? "Agregar canal" : "Editar canal");
+	setWindowTitle(channel_.id.empty() ? T("Dlg.AddTitle") : T("Dlg.EditTitle"));
 	setMinimumWidth(420);
 
 	auto *root = new QVBoxLayout(this);
@@ -39,30 +40,29 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 		i++;
 	}
 	platform_->setCurrentIndex(sel);
-	form->addRow("Plataforma", platform_);
+	form->addRow(T("Dlg.Platform"), platform_);
 
 	// Name.
 	name_ = new QLineEdit(QString::fromStdString(channel_.name), this);
-	name_->setPlaceholderText("Nombre del canal (ej. Mi Twitch)");
-	form->addRow("Nombre", name_);
+	name_->setPlaceholderText(T("Dlg.NamePlaceholder"));
+	form->addRow(T("Dlg.Name"), name_);
 
 	// Canvas.
 	canvas_ = new QComboBox(this);
-	canvas_->addItem("Horizontal (predeterminado)", 0);
-	canvas_->addItem(vertical_available_
-				 ? "Vertical (Aitum Vertical)"
-				 : "Vertical (instala Aitum Vertical)",
+	canvas_->addItem(T("Dlg.CanvasH"), 0);
+	canvas_->addItem(vertical_available_ ? T("Dlg.CanvasVOk")
+					     : T("Dlg.CanvasVNo"),
 			 1);
 	canvas_->setCurrentIndex(channel_.canvas == Canvas::Vertical ? 1 : 0);
 	// Vertical stays selectable even without Aitum; we warn on accept.
-	form->addRow("Canvas", canvas_);
+	form->addRow(T("Dlg.Canvas"), canvas_);
 
 	// Mode (manual vs TikTok Studio) — only meaningful for TikTok.
 	mode_ = new QComboBox(this);
-	mode_->addItem("Servidor y clave (manual)", 0);
-	mode_->addItem("Conectar cuenta (TikTok LIVE Studio)", 1);
+	mode_->addItem(T("Dlg.ModeManual"), 0);
+	mode_->addItem(T("Dlg.ModeStudio"), 1);
 	mode_->setCurrentIndex(channel_.mode == Mode::TikTokStudio ? 1 : 0);
-	form->addRow("Modo", mode_);
+	form->addRow(T("Dlg.Mode"), mode_);
 
 	// Stacked settings: manual vs tiktok.
 	modeStack_ = new QStackedWidget(this);
@@ -74,9 +74,9 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	server_->setPlaceholderText("rtmp://...");
 	key_ = new QLineEdit(QString::fromStdString(channel_.key), manualPage);
 	key_->setEchoMode(QLineEdit::Password);
-	key_->setPlaceholderText("Clave de retransmisión");
-	manualForm->addRow("Servidor", server_);
-	manualForm->addRow("Clave", key_);
+	key_->setPlaceholderText(T("Dlg.KeyPlaceholder"));
+	manualForm->addRow(T("Dlg.Server"), server_);
+	manualForm->addRow(T("Dlg.Key"), key_);
 	modeStack_->addWidget(manualPage);
 
 	// --- TikTok page ---
@@ -88,27 +88,22 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 
 	// Primary path: reuse the session from the browser the user is already
 	// logged into. Works identically on Wayland and X11.
-	tiktokLoginBtn_ = new QPushButton("🔗  Conectar con mi navegador",
-					  ttPage);
+	tiktokLoginBtn_ = new QPushButton(T("Dlg.ConnectBrowser"), ttPage);
 	ttLayout->addWidget(tiktokLoginBtn_);
 	connect(tiktokLoginBtn_, &QPushButton::clicked, this,
 		&ChannelDialog::onConnectTikTok);
 
 	// Fallback: paste the session (always available).
-	auto *orLabel = new QLabel("— o pega tu sesión manualmente —", ttPage);
+	auto *orLabel = new QLabel(T("Dlg.OrPaste"), ttPage);
 	orLabel->setAlignment(Qt::AlignCenter);
 	orLabel->setStyleSheet("color: palette(mid); margin-top:6px;");
-	auto *help = new QLabel(
-		"En tu navegador con TikTok abierto, copia la cookie "
-		"<b>sessionid</b> (o el encabezado Cookie completo). Dura "
-		"semanas.",
-		ttPage);
+	auto *help = new QLabel(T("Dlg.PasteHelp"), ttPage);
 	help->setWordWrap(true);
 	help->setStyleSheet("color: palette(mid);");
 	tiktokCookie_ = new QLineEdit(ttPage);
-	tiktokCookie_->setPlaceholderText("sessionid=...  (o el encabezado Cookie completo)");
+	tiktokCookie_->setPlaceholderText(T("Dlg.CookiePlaceholder"));
 	tiktokCookie_->setEchoMode(QLineEdit::Password);
-	auto *pasteBtn = new QPushButton("Guardar sesión pegada", ttPage);
+	auto *pasteBtn = new QPushButton(T("Dlg.SavePasted"), ttPage);
 	ttLayout->addWidget(orLabel);
 	ttLayout->addWidget(help);
 	ttLayout->addWidget(tiktokCookie_);
@@ -187,23 +182,22 @@ void ChannelDialog::refreshTikTokConnection()
 	}
 
 	if (connected) {
-		tiktokLoginBtn_->setText("✔  Conectado — pulsa para reconectar");
+		tiktokLoginBtn_->setText(T("Dlg.Reconnect"));
 		tiktokLoginBtn_->setStyleSheet(
 			"QPushButton{background:#1db954;color:white;"
 			"font-weight:bold;padding:8px;border-radius:4px;}"
 			"QPushButton:hover{background:#25c763;}");
-		tiktokStatus_->setText("Sesión conectada ✔ (lista para transmitir)");
+		tiktokStatus_->setText(T("Dlg.StatusConnected"));
 		tiktokStatus_->setStyleSheet("color:#1db954;font-weight:bold;");
 	} else {
-		tiktokLoginBtn_->setText("🔗  Conectar con mi navegador");
+		tiktokLoginBtn_->setText(T("Dlg.ConnectBrowser"));
 		tiktokLoginBtn_->setStyleSheet(
 			"QPushButton{background:#fe2c55;color:white;"
 			"font-weight:bold;padding:8px;border-radius:4px;}"
 			"QPushButton:hover{background:#ff3d64;}");
-		tiktokStatus_->setText(
-			channel_.id.empty()
-				? "Conecta tu cuenta para transmitir a TikTok."
-				: "Sin sesión. Pulsa «Conectar con mi navegador».");
+		tiktokStatus_->setText(channel_.id.empty()
+					       ? T("Dlg.StatusConnectPrompt")
+					       : T("Dlg.StatusNoSession"));
 		tiktokStatus_->setStyleSheet("");
 	}
 }
@@ -230,13 +224,11 @@ void ChannelDialog::onConnectTikTok()
 		if (s.has_session()) {
 			refreshTikTokConnection();
 			tiktokStatus_->setText(
-				QString("Sesión conectada desde %1 ✔ (lista para "
-					"transmitir)")
+				T("Dlg.StatusConnectedFrom")
 					.arg(QString::fromStdString(browser)));
 			QMessageBox::information(
-				this, "TikTok conectado",
-				QString("¡Listo! Conecté tu cuenta de TikTok desde "
-					"%1.")
+				this, T("Dlg.ConnectedTitle"),
+				T("Dlg.ConnectedMsg")
 					.arg(QString::fromStdString(browser)));
 			return;
 		}
@@ -244,16 +236,10 @@ void ChannelDialog::onConnectTikTok()
 
 	// No session found: open the login page and tell the user to come back.
 	tiktok::open_tiktok_login();
-	QMessageBox::information(
-		this, "Conectar TikTok",
-		"Abrí TikTok en tu navegador. Inicia sesión ahí y, cuando ya "
-		"estés dentro, vuelve aquí y pulsa otra vez "
-		"«Conectar con mi navegador».");
-	tiktokStatus_->setText(
-		QString::fromStdString(err.empty()
-					       ? "Inicia sesión en el navegador y "
-						 "vuelve a conectar."
-					       : err));
+	QMessageBox::information(this, T("Dlg.ConnectTikTokTitle"),
+				T("Dlg.OpenedLoginMsg"));
+	tiktokStatus_->setText(err.empty() ? T("Dlg.SignInAndRetry")
+					   : QString::fromStdString(err));
 }
 
 void ChannelDialog::onSavePastedTikTok()
@@ -262,16 +248,13 @@ void ChannelDialog::onSavePastedTikTok()
 		channel_.id = new_uuid();
 	std::string raw = tiktokCookie_->text().toStdString();
 	if (raw.empty()) {
-		QMessageBox::warning(this, "TikTok",
-				     "Pega tu sessionid o el encabezado Cookie.");
+		QMessageBox::warning(this, "TikTok", T("Dlg.PasteSessionWarn"));
 		return;
 	}
 	tiktok::Session s(channel_.id);
 	auto cookies = s.set_from_string(raw);
 	if (!s.has_session()) {
-		QMessageBox::warning(
-			this, "TikTok",
-			"No encontré una cookie 'sessionid' válida en lo que pegaste.");
+		QMessageBox::warning(this, "TikTok", T("Dlg.NoValidSession"));
 		return;
 	}
 	tiktokCookie_->clear();
@@ -290,11 +273,9 @@ void ChannelDialog::accept()
 						   : Mode::Manual;
 
 	if (channel_.canvas == Canvas::Vertical && !vertical_available_) {
-		if (QMessageBox::question(
-			    this, "Canvas vertical",
-			    "Aitum Vertical no está instalado o activo. El canal "
-			    "vertical no podrá transmitir hasta instalarlo. "
-			    "¿Guardar de todos modos?") != QMessageBox::Yes)
+		if (QMessageBox::question(this, T("Dlg.VerticalCanvasTitle"),
+					  T("Dlg.VerticalCanvasWarn")) !=
+		    QMessageBox::Yes)
 			return;
 	}
 
@@ -302,8 +283,8 @@ void ChannelDialog::accept()
 		channel_.server = server_->text().toStdString();
 		channel_.key = key_->text().toStdString();
 		if (channel_.server.empty()) {
-			QMessageBox::warning(this, "Falta servidor",
-					     "Indica el servidor RTMP.");
+			QMessageBox::warning(this, T("Dlg.MissingServerTitle"),
+					     T("Dlg.MissingServerMsg"));
 			return;
 		}
 	} else {
@@ -315,9 +296,8 @@ void ChannelDialog::accept()
 		tiktok::Session s(channel_.id);
 		if (!s.has_session()) {
 			if (QMessageBox::question(
-				    this, "Sin sesión de TikTok",
-				    "No has guardado la sesión de TikTok. Podrás "
-				    "hacerlo luego. ¿Guardar el canal igual?") !=
+				    this, T("Dlg.NoTikTokSessionTitle"),
+				    T("Dlg.NoTikTokSessionMsg")) !=
 			    QMessageBox::Yes)
 				return;
 		}

@@ -2,6 +2,7 @@
 #include "channel-dialog.hpp"
 #include "golive-dialog.hpp"
 #include "../vertical.hpp"
+#include "../i18n.hpp"
 #include "../tiktok/tiktok-session.hpp"
 
 #include <obs-frontend-api.h>
@@ -136,12 +137,12 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 
 	// Header.
 	auto *header = new QHBoxLayout();
-	goLiveBtn_ = new QPushButton("● Iniciar Live", this);
+	goLiveBtn_ = new QPushButton(T("Dock.GoLive"), this);
 	goLiveBtn_->setStyleSheet(
 		"QPushButton{background:#e23;color:white;font-weight:bold;"
 		"padding:6px 12px;border-radius:4px;}"
 		"QPushButton:hover{background:#f34;}");
-	stopAllBtn_ = new QPushButton("Terminar todas", this);
+	stopAllBtn_ = new QPushButton(T("Dock.StopAll"), this);
 	header->addWidget(goLiveBtn_);
 	header->addWidget(stopAllBtn_);
 	header->addStretch();
@@ -160,7 +161,7 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 	scroll->setWidget(listContainer);
 	root->addWidget(scroll, 1);
 
-	auto *addBtn = new QPushButton("＋ Agregar canal", this);
+	auto *addBtn = new QPushButton(T("Dock.AddChannel"), this);
 	root->addWidget(addBtn);
 
 	connect(addBtn, &QPushButton::clicked, this, &MultiStreamDock::addChannel);
@@ -185,14 +186,12 @@ void MultiStreamDock::refreshHeader()
 	vertical_available_ = VerticalCanvas::available();
 	if (vertical_available_) {
 		verticalBadge_->setText(
-			QString("Canvas vertical: <b>%1</b> ✔")
+			T("Dock.VerticalOn")
 				.arg(QString::fromStdString(
 					VerticalCanvas::name())));
 		verticalBadge_->setStyleSheet("color:#5cb85c;");
 	} else {
-		verticalBadge_->setText(
-			"Canvas vertical: no detectado (instala Aitum Vertical "
-			"para lanzar en vertical).");
+		verticalBadge_->setText(T("Dock.VerticalOff"));
 		verticalBadge_->setStyleSheet("color:palette(mid);");
 	}
 	stopAllBtn_->setEnabled(engine_->any_active());
@@ -239,9 +238,8 @@ void MultiStreamDock::rebuild()
 		auto paintToggle = [toggle](bool on) {
 			toggle->setIcon(QIcon(broadcast_icon(
 				on ? QColor("#2a2f36") : QColor("#2dd4bf"))));
-			toggle->setToolTip(
-				on ? "Activo en la transmisión (clic para desactivar)"
-				   : "Inactivo (clic para incluir en la transmisión)");
+			toggle->setToolTip(on ? T("Dock.ToggleOn")
+					      : T("Dock.ToggleOff"));
 		};
 		paintToggle(ch.enabled);
 		rl->addWidget(toggle);
@@ -260,9 +258,8 @@ void MultiStreamDock::rebuild()
 			dot->setStyleSheet(connected ? "color:#1db954;"
 						     : "color:#888;");
 			dot->setToolTip(connected
-						? "Cuenta de TikTok conectada"
-						: "Cuenta de TikTok sin conectar — "
-						  "edita el canal para conectarla");
+						? T("Dock.TikTokConnected")
+						: T("Dock.TikTokDisconnected"));
 			rl->addWidget(dot);
 		}
 
@@ -282,17 +279,17 @@ void MultiStreamDock::rebuild()
 		rl->addWidget(status);
 
 		auto *startStop = new QPushButton(
-			engine_->is_active(ch.id) ? "Terminar" : "Iniciar");
+			engine_->is_active(ch.id) ? T("Dock.Stop") : T("Dock.Start"));
 		rl->addWidget(startStop);
 
 		auto *edit = new QPushButton();
 		edit->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
 		edit->setFixedWidth(30);
-		edit->setToolTip("Editar canal");
+		edit->setToolTip(T("Dock.EditChannel"));
 		auto *del = new QPushButton();
 		del->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
 		del->setFixedWidth(30);
-		del->setToolTip("Eliminar canal");
+		del->setToolTip(T("Dock.DeleteChannel"));
 		rl->addWidget(edit);
 		rl->addWidget(del);
 
@@ -317,8 +314,7 @@ void MultiStreamDock::rebuild()
 		rows_[id] = Row{rowW, toggle, status, startStop};
 	}
 	if (cfg_.channels.empty()) {
-		listLayout_->addWidget(new QLabel(
-			"Aún no hay canales. Usa “Agregar canal”."));
+		listLayout_->addWidget(new QLabel(T("Dock.NoChannels")));
 	}
 }
 
@@ -375,10 +371,8 @@ void MultiStreamDock::startChannel(const std::string &id)
 	if (c->mode == Mode::TikTokStudio) {
 		tiktok::Session s(id);
 		if (!s.has_session()) {
-			QMessageBox::warning(
-				this, "TikTok",
-				"Este canal no tiene sesión de TikTok. Edítalo y "
-				"pega tu sessionid.");
+			QMessageBox::warning(this, "TikTok",
+					     T("Dock.TikTokNoSession"));
 			return;
 		}
 		bool vertical = c->canvas == Canvas::Vertical;
@@ -413,7 +407,8 @@ void MultiStreamDock::startChannel(const std::string &id)
 		auto live = std::make_unique<tiktok::Live>(s.cookies(), cbs);
 		live->start(title, vertical);
 		tiktok_[id] = std::move(live);
-		onStatus(id, ChannelState::Connecting, "Conectando con TikTok...");
+		onStatus(id, ChannelState::Connecting,
+			 obs_module_text("Dock.ConnectingTikTok"));
 		return;
 	}
 
@@ -465,12 +460,13 @@ void MultiStreamDock::onStatus(const std::string &id, ChannelState st,
 	if (it != rows_.end()) {
 		QString txt = state_label(st);
 		if (!msg.empty() && st == ChannelState::Error)
-			txt = QString("Error: %1").arg(QString::fromStdString(msg));
+			txt = T("Dock.Error").arg(QString::fromStdString(msg));
 		it->second.status->setText(txt);
 		it->second.status->setToolTip(QString::fromStdString(msg));
 		bool active = engine_->is_active(id) ||
 			      tiktok_.find(id) != tiktok_.end();
-		it->second.startStop->setText(active ? "Terminar" : "Iniciar");
+		it->second.startStop->setText(active ? T("Dock.Stop")
+						     : T("Dock.Start"));
 
 		const char *color = "palette(text)";
 		if (st == ChannelState::Live) color = "#5cb85c";

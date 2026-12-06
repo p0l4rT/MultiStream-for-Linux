@@ -14,11 +14,12 @@ namespace ms {
 const char *state_label(ChannelState s)
 {
 	switch (s) {
-	case ChannelState::Idle: return "Inactivo";
-	case ChannelState::Connecting: return "Conectando";
-	case ChannelState::Live: return "EN VIVO";
-	case ChannelState::Reconnecting: return "Reconectando";
-	case ChannelState::Error: return "Error";
+	case ChannelState::Idle: return obs_module_text("State.Idle");
+	case ChannelState::Connecting: return obs_module_text("State.Connecting");
+	case ChannelState::Live: return obs_module_text("State.Live");
+	case ChannelState::Reconnecting:
+		return obs_module_text("State.Reconnecting");
+	case ChannelState::Error: return obs_module_text("State.Error");
 	}
 	return "?";
 }
@@ -109,7 +110,7 @@ bool StreamEngine::ensure_vertical_encoders(std::string &err)
 	video_t *vvideo = VerticalCanvas::video(&canvas);
 	if (!vvideo || !canvas) {
 		if (canvas) obs_canvas_release(canvas);
-		err = "El canvas vertical (Aitum Vertical) no está disponible";
+		err = obs_module_text("Engine.VerticalUnavailable");
 		return false;
 	}
 	v_canvas_ref_ = canvas; // hold the ref while vertical encoder lives
@@ -235,7 +236,8 @@ bool StreamEngine::start(const Channel &ch)
 
 	if (!obs_output_start(output)) {
 		const char *le = obs_output_get_last_error(output);
-		set_state(ch.id, ChannelState::Error, le ? le : "No inició");
+		set_state(ch.id, ChannelState::Error,
+			  le ? le : obs_module_text("Engine.StartFailed"));
 		stop(ch.id);
 		return false;
 	}
@@ -336,7 +338,7 @@ void StreamEngine::on_output_stop(void *data, calldata_t *cd)
 	if (code == OBS_OUTPUT_SUCCESS) {
 		ctx->eng->set_state(ctx->id, ChannelState::Idle, "");
 	} else {
-		std::string msg = last ? last : "Desconexión";
+		std::string msg = last ? last : obs_module_text("Engine.Disconnected");
 		ctx->eng->set_state(ctx->id, ChannelState::Error, msg);
 	}
 }
