@@ -8,6 +8,11 @@ sin pelearte con claves ni servidores.
 > Hecho para **Linux**. Funciona igual en **Wayland y X11** — no te saca de tu
 > zona de confort.
 
+![MultiStream for Linux — dock dentro de OBS](docs/screenshot.png)
+
+<sub>Mockup del dock: logos reales de cada red, botón activo/inactivo por canal,
+y el punto verde 🟢 que indica la cuenta de TikTok conectada.</sub>
+
 ---
 
 ## ⭐ Directo a TikTok sin complicaciones
