@@ -2,7 +2,7 @@
 
 **🇬🇧 English · [🇪🇸 Español](README.es.md)**
 
-A native **OBS Studio** plugin to **stream to several platforms at once** with a
+A native **OBS Studio** plugin to **stream to multi platforms at once** with a
 **single encode**, pick a **horizontal or vertical canvas** per channel, and —
 best of all — **go live on TikTok just by logging in with your account**, with no
 fiddling with stream keys or servers.
