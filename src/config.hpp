@@ -1,0 +1,61 @@
+#pragma once
+
+#include <string>
+#include <vector>
+#include <cstdint>
+
+namespace ms {
+
+// Which canvas feeds a channel's video encoder.
+enum class Canvas {
+	Horizontal, // OBS main canvas (default)
+	Vertical,   // Aitum Vertical canvas, if installed
+};
+
+// How a channel authenticates / obtains its ingest endpoint.
+enum class Mode {
+	Manual,       // user provides server + stream key
+	TikTokStudio, // TikTok LIVE Studio flow (login, create room, get key)
+};
+
+// Known platform presets. kCustom means user-entered RTMP URL.
+struct PlatformPreset {
+	std::string id;        // "twitch", "youtube", ...
+	std::string name;      // "Twitch"
+	std::string server;    // default ingest RTMP URL ("" if per-user)
+	bool server_editable;  // true for custom / ingest-selectable
+	bool supports_studio;  // TikTok only (for now)
+};
+
+const std::vector<PlatformPreset> &platform_presets();
+const PlatformPreset *find_preset(const std::string &id);
+
+struct Channel {
+	std::string id;        // stable uuid
+	std::string platform;  // preset id, or "custom"
+	std::string name;      // user-facing label
+	std::string server;    // rtmp url
+	std::string key;       // stream key (manual mode)
+	Canvas canvas = Canvas::Horizontal;
+	Mode mode = Mode::Manual;
+	bool enabled = true;   // the per-channel "include in this broadcast" toggle
+
+	// Per-broadcast metadata (edited in the Go Live dialog).
+	std::string title;     // overrides global title when non-empty
+};
+
+struct MultiStreamConfig {
+	std::vector<Channel> channels;
+	std::string global_title;      // default title applied to studio-capable chans
+
+	// Vertical encoder settings (horizontal inherits the OBS profile).
+	int vertical_bitrate = 6000;   // kbps
+
+	void load();
+	void save() const;
+	Channel *find(const std::string &id);
+};
+
+std::string new_uuid();
+
+} // namespace ms

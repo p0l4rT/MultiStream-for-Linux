@@ -1,0 +1,12 @@
+# Build output
+/build/
+*.o
+*.so
+
+# Local SDK copy / caches
+.build-inner.sh
+.cache/
+
+# Editor
+*.swp
+.vscode/

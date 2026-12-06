@@ -1,0 +1,64 @@
+#pragma once
+
+#include "../config.hpp"
+#include "../stream-engine.hpp"
+#include "../tiktok/tiktok-live.hpp"
+
+#include <QFrame>
+#include <map>
+#include <memory>
+#include <string>
+
+class QVBoxLayout;
+class QLabel;
+class QPushButton;
+class QToolButton;
+
+namespace ms {
+
+class MultiStreamDock : public QFrame {
+	Q_OBJECT
+public:
+	explicit MultiStreamDock(QWidget *parent = nullptr);
+	~MultiStreamDock() override;
+
+	static void register_dock();
+	static void unregister_dock();
+
+private:
+	struct Row {
+		QWidget *widget = nullptr;
+		QToolButton *enable = nullptr;
+		QLabel *status = nullptr;
+		QPushButton *startStop = nullptr;
+	};
+
+	void rebuild();
+	void addChannel();
+	void editChannel(const std::string &id);
+	void deleteChannel(const std::string &id);
+	void toggleChannel(const std::string &id, bool enabled);
+	void startChannel(const std::string &id);
+	void stopChannel(const std::string &id);
+	void startAllEnabled();
+	void openGoLive();
+	void stopAll();
+
+	void onStatus(const std::string &id, ChannelState st,
+		      const std::string &msg);
+	void refreshHeader();
+	QString titleForChannel(const Channel &ch) const;
+
+	MultiStreamConfig cfg_;
+	std::unique_ptr<StreamEngine> engine_;
+	std::map<std::string, std::unique_ptr<tiktok::Live>> tiktok_;
+	std::map<std::string, Row> rows_;
+
+	QVBoxLayout *listLayout_ = nullptr;
+	QLabel *verticalBadge_ = nullptr;
+	QPushButton *goLiveBtn_ = nullptr;
+	QPushButton *stopAllBtn_ = nullptr;
+	bool vertical_available_ = false;
+};
+
+} // namespace ms
