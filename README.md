@@ -1,83 +1,84 @@
 # MultiStream for Linux
 
-Plugin nativo de **OBS Studio** para **transmitir a varias plataformas a la vez**
-con **una sola codificación**, elegir **canvas horizontal o vertical** por canal,
-y —lo más importante— **hacer directo a TikTok iniciando sesión con tu cuenta**,
-sin pelearte con claves ni servidores.
+**🇬🇧 English · [🇪🇸 Español](README.es.md)**
 
-> Hecho para **Linux**. Funciona igual en **Wayland y X11** — no te saca de tu
-> zona de confort.
+A native **OBS Studio** plugin to **stream to several platforms at once** with a
+**single encode**, pick a **horizontal or vertical canvas** per channel, and —
+best of all — **go live on TikTok just by logging in with your account**, with no
+fiddling with stream keys or servers.
 
-![MultiStream for Linux — dock dentro de OBS](docs/screenshot.png)
+> Built for **Linux**. Works the same on **Wayland and X11** — it won't drag you
+> out of your comfort zone.
 
-<sub>Mockup del dock: logos reales de cada red, botón activo/inactivo por canal,
-y el punto verde 🟢 que indica la cuenta de TikTok conectada.</sub>
+![MultiStream for Linux — dock inside OBS](docs/screenshot.png)
+
+<sub>Dock mockup: real logo for each network, an active/inactive button per
+channel, and the green dot 🟢 that shows the TikTok account is connected.</sub>
 
 ---
 
-## ⭐ Directo a TikTok sin complicaciones
+## ⭐ Go live on TikTok, the easy way
 
-La mayoría de plugins te obligan a copiar y pegar una clave RTMP a mano. Aquí no:
+Most plugins force you to copy and paste an RTMP key by hand. Not here:
 
-- Pulsas **🔗 Conectar con mi navegador** y el plugin **reutiliza tu sesión de
-  TikTok** del navegador en el que **ya iniciaste sesión** (Firefox o Chrome/
+- Click **🔗 Connect with my browser** and the plugin **reuses your TikTok
+  session** from the browser you are **already logged into** (Firefox or Chrome/
   Chromium/Brave/Edge).
-- Si no hay sesión, te **abre `tiktok.com/login`**; entras normal y vuelves a
-  pulsar el botón. Listo.
-- El plugin obtiene el **servidor y la clave RTMP automáticamente** usando el
-  flujo **TikTok LIVE Studio**, crea la sala con tu título y manda el
-  *heartbeat*. **Nunca ve tu contraseña.**
-- En el dock, un **punto verde** 🟢 junto al canal indica que la cuenta está
-  conectada.
+- If there's no session, it **opens `tiktok.com/login`**; you sign in normally and
+  click the button again. Done.
+- The plugin fetches the **RTMP server and key automatically** using the **TikTok
+  LIVE Studio** flow, creates the room with your title, and sends the *heartbeat*.
+  **It never sees your password.**
+- In the dock, a **green dot** 🟢 next to the channel means the account is
+  connected.
 
-Y por supuesto también puedes transmitir a **Twitch, Kick, YouTube, Facebook,
-X, Instagram y Custom RTMP** — cada uno con su logo en la lista.
-
----
-
-## Qué hace
-
-- **Dock "MultiStream for Linux"** dentro de OBS con la lista de canales y el
-  logo real de cada red.
-- **Agregar canales**: Twitch, Kick, YouTube, Facebook, **TikTok**, X, Instagram
-  y **Custom RTMP**. El servidor RTMP se rellena solo donde es fijo.
-- **Botón activo/inactivo por canal** para incluirlo o no en la transmisión.
-- **Canvas por canal**: Horizontal (predeterminado) o **Vertical** (usa el canvas
-  de **Aitum Vertical**, se detecta solo).
-- **Una sola codificación**: el video horizontal se codifica **una vez**
-  (heredando los ajustes de tu perfil de OBS) y se reparte a todos los canales
-  horizontales. El vertical usa un segundo encoder con su propia resolución para
-  que **no salga deformado**. El audio se codifica una sola vez.
-- **Botón "Iniciar Live"**: abre una ventana para editar el título antes de
-  arrancar, repasar qué canales salen y en qué formato, con la subida estimada.
-- **Iniciar / Terminar por canal** y **"Terminar todas"**.
-- **Reconexión automática** por canal, sin afectar a los demás.
+And of course you can also stream to **Twitch, Kick, YouTube, Facebook, X,
+Instagram and Custom RTMP** — each with its own logo in the list.
 
 ---
 
-## Requisitos
+## What it does
 
-| Para... | Necesitas |
+- **"MultiStream for Linux" dock** inside OBS with the channel list and the real
+  logo of each network.
+- **Add channels**: Twitch, Kick, YouTube, Facebook, **TikTok**, X, Instagram and
+  **Custom RTMP**. The RTMP server is pre-filled where it's fixed.
+- **Active/inactive button per channel** to include it in the broadcast or not.
+- **Canvas per channel**: Horizontal (default) or **Vertical** (uses the **Aitum
+  Vertical** canvas, auto-detected).
+- **Single encode**: the horizontal video is encoded **once** (inheriting your OBS
+  profile settings) and fanned out to every horizontal channel. The vertical one
+  uses a second encoder with its own resolution so it **won't come out stretched**.
+  Audio is encoded only once.
+- **"Go Live" button**: opens a window to edit the title before starting, review
+  which channels go out and in what format, with the estimated upload bandwidth.
+- **Start / Stop per channel** and **"Stop all"**.
+- **Automatic reconnect** per channel, without affecting the others.
+
+---
+
+## Requirements
+
+| For... | You need |
 |---|---|
-| **Lo básico (varias plataformas, TikTok, horizontal)** | OBS Studio 30+ |
-| **Canal vertical sin deformar** | El plugin **[Aitum Vertical](https://aitum.tv/vertical)** instalado (se detecta solo) |
-| **No cargar la CPU mientras juegas** | Encoder por hardware (**NVENC / AMF / QSV**) en tu perfil de OBS — se hereda automáticamente |
-| **TikTok** | Haber iniciado sesión en TikTok en tu navegador (Firefox o Chromium) |
+| **The basics (multiple platforms, TikTok, horizontal)** | OBS Studio 30+ |
+| **Vertical channel without stretching** | The **[Aitum Vertical](https://aitum.tv/vertical)** plugin installed (auto-detected) |
+| **Not hammering the CPU while gaming** | A hardware encoder (**NVENC / AMF / QSV**) in your OBS profile — inherited automatically |
+| **TikTok** | Being logged into TikTok in your browser (Firefox or Chromium) |
 
-Notas importantes:
+Important notes:
 
-- **Mismo bitrate/resolución para todos los canales horizontales** (comparten
-  encoder). Usa valores que acepten todas tus plataformas (p. ej. 6000 kbps,
-  keyframe 2 s, CBR).
-- **Subida**: cada canal envía su propia copia. 5 canales a 6000 kbps ≈ 30 Mbps.
-  La ventana "Iniciar Live" te muestra la estimación antes de arrancar.
-- **Vertical** sólo transmite si **Aitum Vertical** está instalado y activo.
+- **Same bitrate/resolution for all horizontal channels** (they share the
+  encoder). Use values every platform accepts (e.g. 6000 kbps, 2 s keyframe, CBR).
+- **Upload**: each channel sends its own copy. 5 channels at 6000 kbps ≈ 30 Mbps.
+  The "Go Live" window shows the estimate before you start.
+- **Vertical** only streams if **Aitum Vertical** is installed and active.
 
 ---
 
-## Instalación
+## Installation
 
-### OBS de Flatpak (recomendado en Linux)
+### Flatpak OBS (recommended on Linux)
 
 ```bash
 git clone https://github.com/p0l4rT/MultiStream-for-Linux.git
@@ -85,19 +86,18 @@ cd MultiStream-for-Linux
 bash scripts/build-flatpak.sh
 ```
 
-El script compila dentro del SDK que coincide con el runtime de OBS
-(`org.freedesktop.Sdk`) y contra las libs del propio OBS, e **instala** el plugin
-en:
+The script builds inside the SDK that matches the OBS runtime
+(`org.freedesktop.Sdk`) and against OBS's own libs, and **installs** the plugin to:
 
 ```
 ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/obs-multistream/
 ```
 
-Reinicia OBS y activa el dock **MultiStream for Linux** desde el menú *Docks*.
+Restart OBS and enable the **MultiStream for Linux** dock from the *Docks* menu.
 
-### OBS nativo (paquete del sistema)
+### Native OBS (system package)
 
-Requiere las cabeceras/libs de OBS (libobs + obs-frontend-api), Qt6, libcurl y
+Requires the OBS headers/libs (libobs + obs-frontend-api), Qt6, libcurl and
 SQLite3.
 
 ```bash
@@ -108,65 +108,65 @@ cmake --install build --prefix ~/.config/obs-studio/plugins
 
 ---
 
-## Uso rápido
+## Quick start
 
-1. Abre el dock **MultiStream for Linux**.
-2. **＋ Agregar canal** → elige la plataforma y el canvas (H/V).
-   - **TikTok**: modo *LIVE Studio* → **🔗 Conectar con mi navegador**.
-   - **Otras**: pega el server/clave, o déjalo en el preset.
-3. Activa los canales que quieras con su botón.
-4. **● Iniciar Live** → escribe el título → **Transmitir**.
-5. Para / termina por canal, o **Terminar todas**.
-
----
-
-## TikTok: cómo funciona por dentro
-
-El canal de TikTok obtiene servidor y clave automáticamente usando **tu propia
-sesión**, igual que la app oficial LIVE Studio:
-
-1. Lee tu sesión del navegador (Firefox guarda las cookies en texto plano; en
-   Chromium descifra el almacén local). **Nunca pide ni ve tu contraseña.**
-2. Habla con la API de TikTok LIVE Studio: crea la sala con tu título, recibe la
-   clave RTMP, arranca la salida y manda el *heartbeat* cada 5 s.
-3. Al terminar, cierra la sala en TikTok.
-
-> **Responsabilidad**: usar la API de LIVE Studio desde un cliente no oficial
-> puede ir contra los Términos de Servicio de TikTok, y TikTok puede cambiar o
-> bloquear esa API en cualquier momento. Tu cuenta es tu responsabilidad.
-> Alternativa siempre disponible: modo manual con la clave que TikTok te da en
-> LIVE Studio / LIVE Access.
+1. Open the **MultiStream for Linux** dock.
+2. **＋ Add channel** → pick the platform and canvas (H/V).
+   - **TikTok**: *LIVE Studio* mode → **🔗 Connect with my browser**.
+   - **Others**: paste the server/key, or leave the preset.
+3. Toggle on the channels you want with their button.
+4. **● Go Live** → type the title → **Stream**.
+5. Start / stop per channel, or **Stop all**.
 
 ---
 
-## Estructura
+## TikTok: how it works under the hood
+
+The TikTok channel gets its server and key automatically using **your own
+session**, just like the official LIVE Studio app:
+
+1. It reads your session from the browser (Firefox stores cookies in plaintext; on
+   Chromium it decrypts the local store). **It never asks for or sees your
+   password.**
+2. It talks to the TikTok LIVE Studio API: creates the room with your title,
+   receives the RTMP key, starts the output and sends the *heartbeat* every 5 s.
+3. When you stop, it closes the room on TikTok.
+
+> **Disclaimer**: using the LIVE Studio API from an unofficial client may be
+> against TikTok's Terms of Service, and TikTok can change or block that API at
+> any time. Your account is your responsibility. Always-available alternative:
+> manual mode with the key TikTok gives you in LIVE Studio / LIVE Access.
+
+---
+
+## Project layout
 
 ```
 src/
-  plugin-main.cpp        Carga del módulo, registro del dock
-  config.{hpp,cpp}       Modelo de canales y persistencia (JSON)
-  profile-encoder.*      Lee el encoder del perfil de OBS (una sola codificación)
-  stream-engine.*        Encoders compartidos + una salida RTMP por canal
-  vertical.*             Detección del canvas de Aitum Vertical
+  plugin-main.cpp        Module load, dock registration
+  config.{hpp,cpp}       Channel model and persistence (JSON)
+  profile-encoder.*      Reads the OBS profile encoder (single encode)
+  stream-engine.*        Shared encoders + one RTMP output per channel
+  vertical.*             Aitum Vertical canvas detection
   tiktok/
-    tiktok-api.*         Cliente de la API webcast de LIVE Studio
-    tiktok-session.*     Sesión/cookies por canal
-    tiktok-browser.*     Handshake: importa la sesión del navegador del usuario
-    tiktok-login.*       Descifrado del almacén de cookies de Chromium
-    tiktok-live.*        Orquestación: crear sala, clave, heartbeat, finalizar
+    tiktok-api.*         Client for the LIVE Studio webcast API
+    tiktok-session.*     Per-channel session/cookies
+    tiktok-browser.*     Handshake: imports the user's browser session
+    tiktok-login.*       Chromium cookie-store decryption
+    tiktok-live.*        Orchestration: create room, key, heartbeat, finish
   ui/
-    multistream-dock.*   Panel principal (logos, botones activo/inactivo)
-    channel-dialog.*     Agregar/editar canal
-    golive-dialog.*      Ventana "Iniciar Live"
-data/icons/              Logos de las plataformas (PNG)
+    multistream-dock.*   Main panel (logos, active/inactive buttons)
+    channel-dialog.*     Add/edit channel
+    golive-dialog.*      "Go Live" window
+data/icons/              Platform logos (PNG)
 ```
 
 ---
 
-## Licencia
+## License
 
-**GPLv2** (compatible con OBS). La lógica de la API de TikTok se inspira en el
-proyecto MIT [`averagenative/tiktok-live-studio-linux`](https://github.com/averagenative/tiktok-live-studio-linux);
-no incluye código ni recursos de TikTok/ByteDance. Los iconos de marca proceden
-de [Simple Icons](https://simpleicons.org) y pertenecen a sus respectivos dueños;
-se usan sólo para identificar cada plataforma.
+**GPLv2** (OBS-compatible). The TikTok API logic is inspired by the MIT project
+[`averagenative/tiktok-live-studio-linux`](https://github.com/averagenative/tiktok-live-studio-linux);
+it bundles no TikTok/ByteDance code or assets. Brand icons come from
+[Simple Icons](https://simpleicons.org) and belong to their respective owners;
+they are used only to identify each platform.
