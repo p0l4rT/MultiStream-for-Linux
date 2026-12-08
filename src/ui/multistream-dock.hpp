@@ -30,7 +30,7 @@ private:
 	struct Row {
 		QWidget *widget = nullptr;
 		QToolButton *enable = nullptr;
-		QLabel *status = nullptr;
+		QLabel *dot = nullptr; // live-state indicator
 		QPushButton *startStop = nullptr;
 	};
 

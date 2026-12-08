@@ -123,6 +123,70 @@ static QPixmap broadcast_icon(const QColor &c, int sz = 18)
 	return pm;
 }
 
+// A small screen glyph for the channel's canvas orientation: a wide (landscape)
+// frame for horizontal, a tall (portrait) frame for vertical.
+static QPixmap canvas_icon(Canvas c, int sz = 20)
+{
+	QPixmap pm(sz, sz);
+	pm.fill(Qt::transparent);
+	QPainter p(&pm);
+	p.setRenderHint(QPainter::Antialiasing);
+	QRectF r = (c == Canvas::Vertical)
+			   ? QRectF(sz * 0.30, sz * 0.13, sz * 0.40, sz * 0.74)
+			   : QRectF(sz * 0.11, sz * 0.27, sz * 0.78, sz * 0.46);
+	QPen pen(QColor("#9aa4b2"));
+	pen.setWidthF(sz * 0.10);
+	pen.setJoinStyle(Qt::RoundJoin);
+	p.setPen(pen);
+	p.setBrush(QColor(154, 164, 178, 45));
+	p.drawRoundedRect(r, sz * 0.09, sz * 0.09);
+	p.end();
+	return pm;
+}
+
+// Live-state dot color: green = streaming, orange = connecting/reconnecting or
+// error, red = not streaming.
+static QString state_dot_color(ChannelState s)
+{
+	switch (s) {
+	case ChannelState::Live: return "#22c55e";
+	case ChannelState::Connecting:
+	case ChannelState::Reconnecting:
+	case ChannelState::Error: return "#f0ad4e";
+	case ChannelState::Idle:
+	default: return "#ef4444";
+	}
+}
+
+// A filled dot (Go Live button).
+static QPixmap dot_icon(const QColor &c, int sz = 14)
+{
+	QPixmap pm(sz, sz);
+	pm.fill(Qt::transparent);
+	QPainter p(&pm);
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+	p.setBrush(c);
+	p.drawEllipse(QRectF(sz * 0.16, sz * 0.16, sz * 0.68, sz * 0.68));
+	p.end();
+	return pm;
+}
+
+// A rounded square (Stop button).
+static QPixmap square_icon(const QColor &c, int sz = 13)
+{
+	QPixmap pm(sz, sz);
+	pm.fill(Qt::transparent);
+	QPainter p(&pm);
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+	p.setBrush(c);
+	p.drawRoundedRect(QRectF(sz * 0.18, sz * 0.18, sz * 0.64, sz * 0.64),
+			  sz * 0.14, sz * 0.14);
+	p.end();
+	return pm;
+}
+
 MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 {
 	cfg_.load();
@@ -141,11 +205,29 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 	// Header.
 	auto *header = new QHBoxLayout();
 	goLiveBtn_ = new QPushButton(T("Dock.GoLive"), this);
+	goLiveBtn_->setCursor(Qt::PointingHandCursor);
+	goLiveBtn_->setIcon(QIcon(dot_icon(Qt::white, 14)));
+	goLiveBtn_->setIconSize(QSize(14, 14));
 	goLiveBtn_->setStyleSheet(
-		"QPushButton{background:#e23;color:white;font-weight:bold;"
-		"padding:6px 12px;border-radius:4px;}"
-		"QPushButton:hover{background:#f34;}");
+		"QPushButton{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+		"stop:0 #ff5a5a,stop:1 #e01e1e);color:white;font-weight:bold;"
+		"font-size:13px;padding:9px 18px;border:none;border-radius:9px;}"
+		"QPushButton:hover{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+		"stop:0 #ff6b6b,stop:1 #f02a2a);}"
+		"QPushButton:pressed{background:#c81818;}");
+
 	stopAllBtn_ = new QPushButton(T("Dock.StopAll"), this);
+	stopAllBtn_->setCursor(Qt::PointingHandCursor);
+	stopAllBtn_->setIcon(QIcon(square_icon(QColor("#e6e6e6"), 13)));
+	stopAllBtn_->setIconSize(QSize(13, 13));
+	stopAllBtn_->setStyleSheet(
+		"QPushButton{background:#2a2f36;color:#e6e6e6;font-weight:bold;"
+		"font-size:13px;padding:9px 18px;border:1px solid #3a4049;"
+		"border-radius:9px;}"
+		"QPushButton:hover{background:#343a42;}"
+		"QPushButton:pressed{background:#20242a;}"
+		"QPushButton:disabled{color:#5a6069;border-color:#2a2f36;}");
+
 	header->addWidget(goLiveBtn_);
 	header->addWidget(stopAllBtn_);
 	header->addStretch();
@@ -272,41 +354,36 @@ void MultiStreamDock::rebuild()
 		platIcon->setAlignment(Qt::AlignCenter);
 		rl->addWidget(platIcon);
 
-		// Readiness dot for every channel: green when the channel is
-		// actually ready to stream, gray when it still needs setup.
-		//   TikTok LIVE Studio -> needs a connected browser session
-		//   manual (everything else) -> needs server + key
-		bool ready;
-		QString readyTip, notReadyTip;
-		if (ch.mode == Mode::TikTokStudio) {
-			ready = tiktok::Session(ch.id).has_session();
-			readyTip = T("Dock.TikTokConnected");
-			notReadyTip = T("Dock.TikTokDisconnected");
-		} else {
-			ready = !ch.server.empty() && !ch.key.empty();
-			readyTip = T("Dock.Ready");
-			notReadyTip = T("Dock.NotReady");
-		}
-		auto *dot = new QLabel("●");
-		dot->setStyleSheet(ready ? "color:#1db954;" : "color:#888;");
-		dot->setToolTip(ready ? readyTip : notReadyTip);
-		rl->addWidget(dot);
+		// Canvas orientation icon: landscape frame = horizontal,
+		// portrait frame = vertical.
+		auto *canvasIcon = new QLabel();
+		canvasIcon->setPixmap(canvas_icon(ch.canvas, 20));
+		canvasIcon->setFixedWidth(24);
+		canvasIcon->setAlignment(Qt::AlignCenter);
+		canvasIcon->setToolTip(ch.canvas == Canvas::Vertical ? "Vertical"
+								     : "Horizontal");
+		rl->addWidget(canvasIcon);
 
-		// Name + platform + canvas.
-		QString canvasTxt = ch.canvas == Canvas::Vertical ? "V" : "H";
+		// Name + mode tag.
 		QString studio = ch.mode == Mode::TikTokStudio ? "  ·  LIVE Studio"
 				 : ch.mode == Mode::Relay ? "  ·  Relay OBS"
 							  : "";
 		auto *info = new QLabel(
-			QString("<b>%1</b>  <span style='color:gray'>[%2]%3</span>")
+			QString("<b>%1</b><span style='color:gray'>%2</span>")
 				.arg(QString::fromStdString(ch.name))
-				.arg(canvasTxt)
 				.arg(studio));
 		rl->addWidget(info, 1);
 
-		auto *status = new QLabel(state_label(engine_->state(ch.id)));
-		status->setMinimumWidth(90);
-		rl->addWidget(status);
+		// Live-state dot: green = streaming, orange = connecting/error,
+		// red = not streaming.
+		ChannelState st0 = engine_->state(ch.id);
+		auto *dot = new QLabel("\xE2\x97\x8F"); // ●
+		dot->setStyleSheet(QString("color:%1;font-size:16px;")
+					   .arg(state_dot_color(st0)));
+		dot->setToolTip(state_label(st0));
+		dot->setFixedWidth(22);
+		dot->setAlignment(Qt::AlignCenter);
+		rl->addWidget(dot);
 
 		auto *startStop = new QPushButton(
 			engine_->is_active(ch.id) ? T("Dock.Stop") : T("Dock.Start"));
@@ -341,7 +418,7 @@ void MultiStreamDock::rebuild()
 			[this, id]() { deleteChannel(id); });
 
 		listLayout_->addWidget(rowW);
-		rows_[id] = Row{rowW, toggle, status, startStop};
+		rows_[id] = Row{rowW, toggle, dot, startStop};
 	}
 	if (cfg_.channels.empty()) {
 		listLayout_->addWidget(new QLabel(T("Dock.NoChannels")));
@@ -493,22 +570,17 @@ void MultiStreamDock::onStatus(const std::string &id, ChannelState st,
 {
 	auto it = rows_.find(id);
 	if (it != rows_.end()) {
-		QString txt = state_label(st);
+		it->second.dot->setStyleSheet(QString("color:%1;font-size:16px;")
+						      .arg(state_dot_color(st)));
+		QString tip = state_label(st);
 		if (!msg.empty() && st == ChannelState::Error)
-			txt = T("Dock.Error").arg(QString::fromStdString(msg));
-		it->second.status->setText(txt);
-		it->second.status->setToolTip(QString::fromStdString(msg));
+			tip = T("Dock.Error").arg(QString::fromStdString(msg));
+		it->second.dot->setToolTip(tip);
+
 		bool active = engine_->is_active(id) ||
 			      tiktok_.find(id) != tiktok_.end();
 		it->second.startStop->setText(active ? T("Dock.Stop")
 						     : T("Dock.Start"));
-
-		const char *color = "palette(text)";
-		if (st == ChannelState::Live) color = "#5cb85c";
-		else if (st == ChannelState::Error) color = "#d9534f";
-		else if (st == ChannelState::Connecting ||
-			 st == ChannelState::Reconnecting) color = "#f0ad4e";
-		it->second.status->setStyleSheet(QString("color:%1;").arg(color));
 	}
 	refreshHeader();
 }
