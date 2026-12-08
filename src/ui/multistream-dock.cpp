@@ -27,6 +27,8 @@
 #include <QApplication>
 #include <QMainWindow>
 #include <QDockWidget>
+#include <QPointer>
+#include <QByteArray>
 
 #include <algorithm>
 #include <functional>
@@ -34,6 +36,7 @@
 namespace ms {
 
 static MultiStreamDock *g_dock = nullptr;
+static QPointer<QDockWidget> g_dock_widget; // OBS's wrapper around g_dock
 
 static void run_on_gui(std::function<void()> fn)
 {
@@ -597,26 +600,90 @@ void MultiStreamDock::register_dock()
 	obs_frontend_add_dock_by_id("ms_multistream_dock",
 				    "MultiStream for Linux", g_dock);
 
-	// OBS applies its saved window layout (QMainWindow::restoreState) during
-	// startup, before plugins finish loading — so the dock we just added was
-	// not present then and got skipped. Re-apply the saved state for THIS
-	// dock now that it exists; restoreDockWidget() pulls its geometry and
-	// visibility from the last restoreState() blob OBS cached. If there is no
-	// saved entry (first run), fall back to showing it.
+	// OBS applies its saved window layout before plugins finish loading, so a
+	// dock added here is skipped, and (in this OBS) restoreDockWidget() does
+	// not re-dock it — it comes up hidden and floating. So we persist the
+	// dock's placement ourselves and reapply it: area + floating + geometry,
+	// with visibility defaulting to shown.
 	if (auto *mw = reinterpret_cast<QMainWindow *>(
 		    obs_frontend_get_main_window())) {
 		if (auto *dw = mw->findChild<QDockWidget *>(
 			    "ms_multistream_dock")) {
-			if (!mw->restoreDockWidget(dw))
-				dw->setVisible(true);
+			g_dock_widget = dw;
+			MultiStreamConfig &c = g_dock->cfg_;
+			if (!c.dock_geometry.empty()) {
+				if (c.dock_floating) {
+					dw->setFloating(true);
+				} else {
+					Qt::DockWidgetArea area =
+						static_cast<Qt::DockWidgetArea>(
+							c.dock_area);
+					if (area == Qt::NoDockWidgetArea)
+						area = Qt::RightDockWidgetArea;
+					mw->addDockWidget(area, dw);
+					dw->setFloating(false);
+					// A docked widget's size is owned by the
+					// main-window layout, not its geometry, so
+					// reapply it with resizeDocks once the
+					// layout has settled (deferred).
+					int w = c.dock_w, h = c.dock_h;
+					if (w > 0 || h > 0) {
+						QMetaObject::invokeMethod(
+							mw,
+							[mw, dw, w, h]() {
+								if (w > 0)
+									mw->resizeDocks(
+										{dw}, {w},
+										Qt::Horizontal);
+								if (h > 0)
+									mw->resizeDocks(
+										{dw}, {h},
+										Qt::Vertical);
+							},
+							Qt::QueuedConnection);
+					}
+				}
+				dw->restoreGeometry(QByteArray::fromBase64(
+					QByteArray::fromStdString(
+						c.dock_geometry)));
+			} else {
+				mw->restoreDockWidget(dw); // first run: best effort
+			}
+			dw->setVisible(c.dock_visible);
 			blog(LOG_INFO,
-			     "[multistream] dock registered (visible=%d)",
-			     dw->isVisible() ? 1 : 0);
+			     "[multistream] dock registered "
+			     "(visible=%d floating=%d area=%d)",
+			     dw->isVisible() ? 1 : 0, dw->isFloating() ? 1 : 0,
+			     (int)mw->dockWidgetArea(dw));
 		} else {
 			blog(LOG_WARNING,
 			     "[multistream] dock wrapper not found after add");
 		}
 	}
+}
+
+void MultiStreamDock::prepare_shutdown()
+{
+	// Persist the dock's placement so the next launch matches it. Runs on
+	// OBS_FRONTEND_EVENT_EXIT, while the window (and dock) still exist.
+	if (!g_dock || !g_dock_widget)
+		return;
+	QDockWidget *dw = g_dock_widget.data();
+	MultiStreamConfig &c = g_dock->cfg_;
+	c.dock_visible = dw->isVisible();
+	c.dock_floating = dw->isFloating();
+	if (dw->width() > 0)
+		c.dock_w = dw->width();
+	if (dw->height() > 0)
+		c.dock_h = dw->height();
+	if (auto *mw = reinterpret_cast<QMainWindow *>(
+		    obs_frontend_get_main_window())) {
+		Qt::DockWidgetArea a = mw->dockWidgetArea(dw);
+		if (a != Qt::NoDockWidgetArea)
+			c.dock_area = (int)a;
+	}
+	c.dock_geometry = dw->saveGeometry().toBase64().toStdString();
+	c.save();
 }
 
 void MultiStreamDock::unregister_dock()

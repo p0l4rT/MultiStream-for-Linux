@@ -25,6 +25,8 @@ public:
 
 	static void register_dock();
 	static void unregister_dock();
+	// Persist the dock's current visibility just before OBS shuts down.
+	static void prepare_shutdown();
 
 private:
 	struct Row {

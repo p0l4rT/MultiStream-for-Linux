@@ -92,6 +92,17 @@ void MultiStreamConfig::load()
 	global_title = obs_data_get_string(root, "global_title");
 	if (obs_data_has_user_value(root, "vertical_bitrate"))
 		vertical_bitrate = (int)obs_data_get_int(root, "vertical_bitrate");
+	if (obs_data_has_user_value(root, "dock_visible"))
+		dock_visible = obs_data_get_bool(root, "dock_visible");
+	if (obs_data_has_user_value(root, "dock_floating"))
+		dock_floating = obs_data_get_bool(root, "dock_floating");
+	if (obs_data_has_user_value(root, "dock_area"))
+		dock_area = (int)obs_data_get_int(root, "dock_area");
+	if (obs_data_has_user_value(root, "dock_w"))
+		dock_w = (int)obs_data_get_int(root, "dock_w");
+	if (obs_data_has_user_value(root, "dock_h"))
+		dock_h = (int)obs_data_get_int(root, "dock_h");
+	dock_geometry = obs_data_get_string(root, "dock_geometry");
 
 	obs_data_array_t *arr = obs_data_get_array(root, "channels");
 	size_t n = arr ? obs_data_array_count(arr) : 0;
@@ -121,6 +132,12 @@ void MultiStreamConfig::save() const
 	obs_data_t *root = obs_data_create();
 	obs_data_set_string(root, "global_title", global_title.c_str());
 	obs_data_set_int(root, "vertical_bitrate", vertical_bitrate);
+	obs_data_set_bool(root, "dock_visible", dock_visible);
+	obs_data_set_bool(root, "dock_floating", dock_floating);
+	obs_data_set_int(root, "dock_area", dock_area);
+	obs_data_set_int(root, "dock_w", dock_w);
+	obs_data_set_int(root, "dock_h", dock_h);
+	obs_data_set_string(root, "dock_geometry", dock_geometry.c_str());
 
 	obs_data_array_t *arr = obs_data_array_create();
 	for (const auto &ch : channels) {

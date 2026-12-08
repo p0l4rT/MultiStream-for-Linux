@@ -52,6 +52,15 @@ struct MultiStreamConfig {
 	// Vertical encoder settings (horizontal inherits the OBS profile).
 	int vertical_bitrate = 6000;   // kbps
 
+	// Dock placement, persisted by us (OBS's own dock-state restore leaves
+	// late-added docks hidden and floating). Defaults to shown.
+	bool dock_visible = true;
+	bool dock_floating = false;
+	int dock_area = 2;           // Qt::RightDockWidgetArea
+	int dock_w = 0;              // docked width  (px, 0 = unset)
+	int dock_h = 0;              // docked height (px, 0 = unset)
+	std::string dock_geometry;   // base64 of QDockWidget::saveGeometry()
+
 	void load();
 	void save() const;
 	Channel *find(const std::string &id);
