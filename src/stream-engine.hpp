@@ -49,6 +49,14 @@ public:
 	bool any_active() const;
 	ChannelState state(const std::string &id) const;
 
+	// True when OBS's own main streaming output is currently live. Relay
+	// channels can only attach while this is true.
+	static bool obs_main_output_active();
+
+	// Stop every active relay channel (used when OBS stops streaming, since
+	// the shared encoders go away with it).
+	void stop_relays();
+
 	// Rough total upload estimate (kbps) across currently active channels.
 	int active_upload_kbps() const;
 
@@ -60,6 +68,12 @@ private:
 		ChannelState state = ChannelState::Idle;
 		std::string name;
 		void *cb = nullptr; // CbCtx*, freed on stop
+		// Relay channels borrow OBS's main-output encoders instead of the
+		// engine's shared ones. We hold our own refs and release them on stop.
+		bool relay = false;
+		obs_encoder_t *relay_venc = nullptr;
+		obs_encoder_t *relay_aenc = nullptr;
+		int bitrate = 0; // kbps, for the upload estimate (relay only)
 	};
 
 	// Shared encoders, created lazily and refcounted by canvas.
@@ -72,6 +86,7 @@ private:
 	int h_bitrate_ = 6000;
 	int v_bitrate_ = 6000;
 
+	bool start_relay(const Channel &ch);
 	bool ensure_horizontal_encoders(std::string &err);
 	bool ensure_vertical_encoders(std::string &err);
 	void release_horizontal_if_unused();

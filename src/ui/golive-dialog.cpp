@@ -61,6 +61,13 @@ GoLiveDialog::GoLiveDialog(MultiStreamConfig *cfg, bool vertical_available,
 			rl->addRow(warn);
 		}
 
+		if (ch.mode == Mode::Relay) {
+			auto *note = new QLabel(T("GoLive.RelayNote"), row);
+			note->setWordWrap(true);
+			note->setStyleSheet("color: palette(mid);");
+			rl->addRow(note);
+		}
+
 		// TikTok Studio channels can set a per-channel title that is
 		// actually applied on the platform.
 		if (ch.mode == Mode::TikTokStudio) {

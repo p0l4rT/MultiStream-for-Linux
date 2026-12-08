@@ -132,6 +132,9 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 		[this](const std::string &id, ChannelState st,
 		       const std::string &msg) { onStatus(id, st, msg); });
 
+	// Watch OBS's own streaming state so relay channels drop when OBS stops.
+	obs_frontend_add_event_callback(on_frontend_event, this);
+
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(8, 8, 8, 8);
 
@@ -176,9 +179,27 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 
 MultiStreamDock::~MultiStreamDock()
 {
+	obs_frontend_remove_event_callback(on_frontend_event, this);
 	stopAll();
 	if (g_dock == this)
 		g_dock = nullptr;
+}
+
+// Delivered by OBS on the GUI thread. When OBS leaves live, the main-output
+// encoders disappear, so any relay channel riding on them must stop too.
+void MultiStreamDock::on_frontend_event(enum obs_frontend_event event,
+					void *data)
+{
+	if (event != OBS_FRONTEND_EVENT_STREAMING_STOPPING &&
+	    event != OBS_FRONTEND_EVENT_STREAMING_STOPPED)
+		return;
+	static_cast<MultiStreamDock *>(data)->onObsStreamingStopped();
+}
+
+void MultiStreamDock::onObsStreamingStopped()
+{
+	engine_->stop_relays();
+	refreshHeader();
 }
 
 void MultiStreamDock::refreshHeader()
@@ -251,22 +272,31 @@ void MultiStreamDock::rebuild()
 		platIcon->setAlignment(Qt::AlignCenter);
 		rl->addWidget(platIcon);
 
-		// Account-connection dot (only meaningful for TikTok LIVE Studio).
+		// Readiness dot for every channel: green when the channel is
+		// actually ready to stream, gray when it still needs setup.
+		//   TikTok LIVE Studio -> needs a connected browser session
+		//   manual (everything else) -> needs server + key
+		bool ready;
+		QString readyTip, notReadyTip;
 		if (ch.mode == Mode::TikTokStudio) {
-			bool connected = tiktok::Session(ch.id).has_session();
-			auto *dot = new QLabel("●");
-			dot->setStyleSheet(connected ? "color:#1db954;"
-						     : "color:#888;");
-			dot->setToolTip(connected
-						? T("Dock.TikTokConnected")
-						: T("Dock.TikTokDisconnected"));
-			rl->addWidget(dot);
+			ready = tiktok::Session(ch.id).has_session();
+			readyTip = T("Dock.TikTokConnected");
+			notReadyTip = T("Dock.TikTokDisconnected");
+		} else {
+			ready = !ch.server.empty() && !ch.key.empty();
+			readyTip = T("Dock.Ready");
+			notReadyTip = T("Dock.NotReady");
 		}
+		auto *dot = new QLabel("●");
+		dot->setStyleSheet(ready ? "color:#1db954;" : "color:#888;");
+		dot->setToolTip(ready ? readyTip : notReadyTip);
+		rl->addWidget(dot);
 
 		// Name + platform + canvas.
 		QString canvasTxt = ch.canvas == Canvas::Vertical ? "V" : "H";
 		QString studio = ch.mode == Mode::TikTokStudio ? "  ·  LIVE Studio"
-							       : "";
+				 : ch.mode == Mode::Relay ? "  ·  Relay OBS"
+							  : "";
 		auto *info = new QLabel(
 			QString("<b>%1</b>  <span style='color:gray'>[%2]%3</span>")
 				.arg(QString::fromStdString(ch.name))
@@ -409,6 +439,11 @@ void MultiStreamDock::startChannel(const std::string &id)
 		tiktok_[id] = std::move(live);
 		onStatus(id, ChannelState::Connecting,
 			 obs_module_text("Dock.ConnectingTikTok"));
+		return;
+	}
+
+	if (c->mode == Mode::Relay && !StreamEngine::obs_main_output_active()) {
+		QMessageBox::warning(this, "MultiStream", T("Dock.RelayNeedsObs"));
 		return;
 	}
 

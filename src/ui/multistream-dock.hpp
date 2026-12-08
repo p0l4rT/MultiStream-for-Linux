@@ -4,6 +4,7 @@
 #include "../stream-engine.hpp"
 #include "../tiktok/tiktok-live.hpp"
 
+#include <obs-frontend-api.h>
 #include <QFrame>
 #include <map>
 #include <memory>
@@ -48,6 +49,10 @@ private:
 		      const std::string &msg);
 	void refreshHeader();
 	QString titleForChannel(const Channel &ch) const;
+
+	// OBS frontend events: stop relay channels when OBS leaves live.
+	static void on_frontend_event(enum obs_frontend_event event, void *data);
+	void onObsStreamingStopped();
 
 	MultiStreamConfig cfg_;
 	std::unique_ptr<StreamEngine> engine_;

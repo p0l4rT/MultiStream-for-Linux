@@ -44,6 +44,7 @@ private:
 
 	QLineEdit *server_ = nullptr;
 	QLineEdit *key_ = nullptr;
+	QLabel *relayHint_ = nullptr;
 
 	QLabel *tiktokStatus_ = nullptr;
 	QLineEdit *tiktokCookie_ = nullptr;

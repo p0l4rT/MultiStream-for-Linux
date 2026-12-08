@@ -14,8 +14,9 @@ enum class Canvas {
 
 // How a channel authenticates / obtains its ingest endpoint.
 enum class Mode {
-	Manual,       // user provides server + stream key
+	Manual,       // user provides server + stream key; own shared encoder
 	TikTokStudio, // TikTok LIVE Studio flow (login, create room, get key)
+	Relay,        // reuse OBS's main streaming output encoders (no re-encode)
 };
 
 // Known platform presets. kCustom means user-entered RTMP URL.

@@ -24,9 +24,13 @@ static void on_frontend_event(enum obs_frontend_event event, void *)
 		// Register the dock once the main window and other plugins
 		// (Aitum Vertical) have finished loading.
 		ms::MultiStreamDock::register_dock();
-	} else if (event == OBS_FRONTEND_EVENT_EXIT) {
-		ms::MultiStreamDock::unregister_dock();
 	}
+	// NOTE: we intentionally do NOT remove the dock on OBS_FRONTEND_EVENT_EXIT.
+	// OBS persists dock visibility/geometry as part of its own window state,
+	// which it saves during shutdown. Removing the dock here (before that save)
+	// makes OBS record it as absent, so on the next launch it is re-registered
+	// but never restored visible — the user has to reopen it every time. OBS
+	// owns the dock widget after add_dock_by_id and tears it down on shutdown.
 }
 
 bool obs_module_load(void)

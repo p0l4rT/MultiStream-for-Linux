@@ -57,11 +57,15 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	// Vertical stays selectable even without Aitum; we warn on accept.
 	form->addRow(T("Dlg.Canvas"), canvas_);
 
-	// Mode (manual vs TikTok Studio) — only meaningful for TikTok.
+	// Mode: own encoder (manual), reuse OBS's output (relay), or TikTok
+	// Studio. Studio is only meaningful for TikTok.
 	mode_ = new QComboBox(this);
 	mode_->addItem(T("Dlg.ModeManual"), 0);
-	mode_->addItem(T("Dlg.ModeStudio"), 1);
-	mode_->setCurrentIndex(channel_.mode == Mode::TikTokStudio ? 1 : 0);
+	mode_->addItem(T("Dlg.ModeRelay"), 1);
+	mode_->addItem(T("Dlg.ModeStudio"), 2);
+	mode_->setCurrentIndex(channel_.mode == Mode::TikTokStudio ? 2
+			       : channel_.mode == Mode::Relay    ? 1
+								 : 0);
 	form->addRow(T("Dlg.Mode"), mode_);
 
 	// Stacked settings: manual vs tiktok.
@@ -77,6 +81,11 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	key_->setPlaceholderText(T("Dlg.KeyPlaceholder"));
 	manualForm->addRow(T("Dlg.Server"), server_);
 	manualForm->addRow(T("Dlg.Key"), key_);
+	relayHint_ = new QLabel(T("Dlg.RelayHint"), manualPage);
+	relayHint_->setWordWrap(true);
+	relayHint_->setStyleSheet("color: palette(mid); margin-top:6px;");
+	relayHint_->hide();
+	manualForm->addRow(relayHint_);
 	modeStack_->addWidget(manualPage);
 
 	// --- TikTok page ---
@@ -149,12 +158,12 @@ void ChannelDialog::onPlatformChanged(int)
 	const PlatformPreset *p = find_preset(id);
 	bool isTikTok = (id == "tiktok");
 
-	// TikTok Studio mode only offered for TikTok.
-	mode_->setEnabled(isTikTok || mode_->currentIndex() == 0);
-	if (!isTikTok && mode_->currentIndex() == 1)
+	// TikTok Studio mode (index 2) only offered for TikTok; Manual and Relay
+	// apply to every platform.
+	if (!isTikTok && mode_->currentIndex() == 2)
 		mode_->setCurrentIndex(0);
-	mode_->setItemData(1, isTikTok ? QVariant() : QVariant(0),
-			   Qt::UserRole - 1); // disable row when not TikTok
+	mode_->setItemData(2, isTikTok ? QVariant() : QVariant(0),
+			   Qt::UserRole - 1); // disable Studio row when not TikTok
 
 	applyServerForPlatform();
 	onModeChanged();
@@ -162,8 +171,12 @@ void ChannelDialog::onPlatformChanged(int)
 
 void ChannelDialog::onModeChanged()
 {
-	bool studio = mode_->currentIndex() == 1;
+	int idx = mode_->currentIndex();
+	bool studio = idx == 2;
+	bool relay = idx == 1;
 	modeStack_->setCurrentIndex(studio ? 1 : 0);
+	if (relayHint_)
+		relayHint_->setVisible(relay);
 	if (studio)
 		refreshTikTokConnection();
 }
@@ -269,8 +282,12 @@ void ChannelDialog::accept()
 		channel_.name = channel_.platform;
 	channel_.canvas =
 		canvas_->currentData().toInt() == 1 ? Canvas::Vertical : Canvas::Horizontal;
-	channel_.mode = mode_->currentIndex() == 1 ? Mode::TikTokStudio
-						   : Mode::Manual;
+	{
+		int mi = mode_->currentIndex();
+		channel_.mode = mi == 2 ? Mode::TikTokStudio
+				: mi == 1 ? Mode::Relay
+					  : Mode::Manual;
+	}
 
 	if (channel_.canvas == Canvas::Vertical && !vertical_available_) {
 		if (QMessageBox::question(this, T("Dlg.VerticalCanvasTitle"),
@@ -279,7 +296,8 @@ void ChannelDialog::accept()
 			return;
 	}
 
-	if (channel_.mode == Mode::Manual) {
+	if (channel_.mode != Mode::TikTokStudio) {
+		// Manual and Relay both need a destination server + key.
 		channel_.server = server_->text().toStdString();
 		channel_.key = key_->text().toStdString();
 		if (channel_.server.empty()) {

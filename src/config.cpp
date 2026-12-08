@@ -65,12 +65,20 @@ static Canvas canvas_from_str(const char *s)
 }
 static const char *mode_to_str(Mode m)
 {
-	return m == Mode::TikTokStudio ? "tiktok_studio" : "manual";
+	switch (m) {
+	case Mode::TikTokStudio: return "tiktok_studio";
+	case Mode::Relay: return "relay";
+	default: return "manual";
+	}
 }
 static Mode mode_from_str(const char *s)
 {
-	return (s && std::string(s) == "tiktok_studio") ? Mode::TikTokStudio
-							: Mode::Manual;
+	std::string v = s ? s : "";
+	if (v == "tiktok_studio")
+		return Mode::TikTokStudio;
+	if (v == "relay")
+		return Mode::Relay;
+	return Mode::Manual;
 }
 
 void MultiStreamConfig::load()

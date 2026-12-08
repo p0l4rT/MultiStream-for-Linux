@@ -3,6 +3,7 @@
 #include "vertical.hpp"
 
 #include <obs-module.h>
+#include <obs-frontend-api.h>
 #include <callback/calldata.h>
 #include <callback/signal.h>
 
@@ -165,6 +166,9 @@ bool StreamEngine::start(const Channel &ch)
 	if (is_active(ch.id))
 		return true;
 
+	if (ch.mode == Mode::Relay)
+		return start_relay(ch);
+
 	if (ch.server.empty() || ch.key.empty()) {
 		set_state(ch.id, ChannelState::Error,
 			  "Falta el servidor o la clave");
@@ -244,6 +248,130 @@ bool StreamEngine::start(const Channel &ch)
 	return true;
 }
 
+bool StreamEngine::obs_main_output_active()
+{
+	obs_output_t *main = obs_frontend_get_streaming_output();
+	bool active = main && obs_output_active(main);
+	if (main)
+		obs_output_release(main);
+	return active;
+}
+
+// Attach a channel to OBS's main-output encoders and fan the already-encoded
+// stream out to this channel's RTMP destination. No second encode happens.
+bool StreamEngine::start_relay(const Channel &ch)
+{
+	if (ch.server.empty() || ch.key.empty()) {
+		set_state(ch.id, ChannelState::Error,
+			  "Falta el servidor o la clave");
+		return false;
+	}
+
+	obs_output_t *main = obs_frontend_get_streaming_output();
+	if (!main || !obs_output_active(main)) {
+		if (main)
+			obs_output_release(main);
+		set_state(ch.id, ChannelState::Error,
+			  obs_module_text("Engine.ObsNotLive"));
+		return false;
+	}
+
+	obs_encoder_t *venc = obs_output_get_video_encoder(main);
+	obs_encoder_t *aenc = obs_output_get_audio_encoder(main, 0);
+	if (!venc || !aenc) {
+		obs_output_release(main);
+		set_state(ch.id, ChannelState::Error,
+			  obs_module_text("Engine.NoObsEncoder"));
+		return false;
+	}
+
+	// Hold our own refs so the encoders survive even if OBS tears its main
+	// output down before we finish stopping this relay.
+	venc = obs_encoder_get_ref(venc);
+	aenc = obs_encoder_get_ref(aenc);
+
+	// Read the OBS video bitrate for the upload estimate.
+	int br = 0;
+	obs_data_t *vs = obs_encoder_get_settings(venc);
+	if (vs) {
+		br = (int)obs_data_get_int(vs, "bitrate");
+		obs_data_release(vs);
+	}
+
+	obs_output_release(main);
+
+	obs_data_t *svc_settings = obs_data_create();
+	obs_data_set_string(svc_settings, "server", ch.server.c_str());
+	obs_data_set_string(svc_settings, "key", ch.key.c_str());
+	obs_service_t *service = obs_service_create(
+		"rtmp_custom", ("ms_svc_" + ch.id).c_str(), svc_settings, nullptr);
+	obs_data_release(svc_settings);
+
+	obs_output_t *output = obs_output_create(
+		"rtmp_output", ("ms_out_" + ch.id).c_str(), nullptr, nullptr);
+	if (!output || !service) {
+		if (output) obs_output_release(output);
+		if (service) obs_service_release(service);
+		obs_encoder_release(venc);
+		obs_encoder_release(aenc);
+		set_state(ch.id, ChannelState::Error,
+			  "No se pudo crear la salida RTMP");
+		return false;
+	}
+
+	obs_output_set_service(output, service);
+	obs_output_set_video_encoder(output, venc);
+	obs_output_set_audio_encoder(output, aenc, 0);
+	obs_output_set_reconnect_settings(output, 20, 2);
+
+	CbCtx *ctx = new CbCtx{this, ch.id};
+	signal_handler_t *sh = obs_output_get_signal_handler(output);
+	signal_handler_connect(sh, "start", on_output_start, ctx);
+	signal_handler_connect(sh, "stop", on_output_stop, ctx);
+	signal_handler_connect(sh, "reconnect", on_output_reconnect, ctx);
+	signal_handler_connect(sh, "reconnect_success",
+			       on_output_reconnect_success, ctx);
+
+	{
+		std::lock_guard<std::mutex> lk(mtx_);
+		Out o;
+		o.output = output;
+		o.service = service;
+		o.canvas = ch.canvas;
+		o.state = ChannelState::Connecting;
+		o.name = ch.name;
+		o.cb = ctx;
+		o.relay = true;
+		o.relay_venc = venc;
+		o.relay_aenc = aenc;
+		o.bitrate = br;
+		outs_[ch.id] = o;
+	}
+	set_state(ch.id, ChannelState::Connecting, "");
+
+	if (!obs_output_start(output)) {
+		const char *le = obs_output_get_last_error(output);
+		set_state(ch.id, ChannelState::Error,
+			  le ? le : obs_module_text("Engine.StartFailed"));
+		stop(ch.id);
+		return false;
+	}
+	return true;
+}
+
+void StreamEngine::stop_relays()
+{
+	std::vector<std::string> ids;
+	{
+		std::lock_guard<std::mutex> lk(mtx_);
+		for (auto &kv : outs_)
+			if (kv.second.relay)
+				ids.push_back(kv.first);
+	}
+	for (auto &id : ids)
+		stop(id);
+}
+
 void StreamEngine::stop(const std::string &id)
 {
 	Out o;
@@ -272,10 +400,18 @@ void StreamEngine::stop(const std::string &id)
 	if (o.service)
 		obs_service_release(o.service);
 
-	if (o.canvas == Canvas::Vertical)
+	if (o.relay) {
+		// Relay channels never touched the engine's shared encoders;
+		// release only the refs we took on OBS's main-output encoders.
+		if (o.relay_venc)
+			obs_encoder_release(o.relay_venc);
+		if (o.relay_aenc)
+			obs_encoder_release(o.relay_aenc);
+	} else if (o.canvas == Canvas::Vertical) {
 		release_vertical_if_unused();
-	else
+	} else {
 		release_horizontal_if_unused();
+	}
 
 	set_state(id, ChannelState::Idle, "");
 }
@@ -316,8 +452,12 @@ int StreamEngine::active_upload_kbps() const
 	std::lock_guard<std::mutex> lk(mtx_);
 	int total = 0;
 	for (auto &kv : outs_) {
-		total += (kv.second.canvas == Canvas::Vertical) ? v_bitrate_
-								: h_bitrate_;
+		if (kv.second.relay)
+			total += kv.second.bitrate;
+		else
+			total += (kv.second.canvas == Canvas::Vertical)
+					 ? v_bitrate_
+					 : h_bitrate_;
 	}
 	return total;
 }
