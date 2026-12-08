@@ -59,6 +59,7 @@ add_library(${PROJECT_NAME} MODULE
   src/tiktok/tiktok-live.cpp
   src/tiktok/tiktok-login.cpp
   src/tiktok/tiktok-browser.cpp
+  src/twitch/twitch.cpp
   src/ui/multistream-dock.cpp
   src/ui/channel-dialog.cpp
   src/ui/golive-dialog.cpp

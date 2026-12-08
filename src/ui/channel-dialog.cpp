@@ -4,10 +4,12 @@
 #include "../tiktok/tiktok-login.hpp"
 #include "../tiktok/tiktok-browser.hpp"
 #include "../tiktok/tiktok-api.hpp"
+#include "../twitch/twitch.hpp"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QLineEdit>
 #include <QComboBox>
 #include <QCheckBox>
@@ -19,6 +21,8 @@
 #include <QApplication>
 #include <QPointer>
 #include <QMetaObject>
+#include <QDesktopServices>
+#include <QUrl>
 
 #include <thread>
 
@@ -93,6 +97,29 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	relayHint_->setStyleSheet("color: palette(mid); margin-top:6px;");
 	relayHint_->hide();
 	manualForm->addRow(relayHint_);
+
+	// --- Twitch stream data (title + category); shown only for Twitch. ---
+	twitchBox_ = new QGroupBox(T("Dlg.TwitchData"), manualPage);
+	auto *twForm = new QFormLayout(twitchBox_);
+	twitchStatus_ = new QLabel(twitchBox_);
+	twitchStatus_->setWordWrap(true);
+	twitchStatus_->setOpenExternalLinks(true);
+	twitchConnectBtn_ = new QPushButton(twitchBox_);
+	twForm->addRow(twitchStatus_);
+	twForm->addRow(twitchConnectBtn_);
+	twitchTitle_ = new QLineEdit(QString::fromStdString(channel_.title),
+				     twitchBox_);
+	twitchTitle_->setPlaceholderText(T("Dlg.TwitchTitlePlaceholder"));
+	twitchCategory_ = new QLineEdit(
+		QString::fromStdString(channel_.twitch_category), twitchBox_);
+	twitchCategory_->setPlaceholderText(T("Dlg.TwitchCategoryPlaceholder"));
+	twForm->addRow(T("Dlg.TwitchTitle"), twitchTitle_);
+	twForm->addRow(T("Dlg.TwitchCategory"), twitchCategory_);
+	twitchBox_->hide();
+	manualForm->addRow(twitchBox_);
+	connect(twitchConnectBtn_, &QPushButton::clicked, this,
+		&ChannelDialog::onConnectTwitch);
+
 	modeStack_->addWidget(manualPage);
 
 	// --- TikTok page ---
@@ -168,6 +195,13 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	onModeChanged();
 }
 
+ChannelDialog::~ChannelDialog()
+{
+	// Stop any in-flight Twitch device-code poll running on a worker thread.
+	if (twitchCancel_)
+		*twitchCancel_ = true;
+}
+
 void ChannelDialog::applyServerForPlatform()
 {
 	std::string id = platform_->currentData().toString().toStdString();
@@ -193,6 +227,13 @@ void ChannelDialog::onPlatformChanged(int)
 
 	applyServerForPlatform();
 	onModeChanged();
+
+	if (twitchBox_) {
+		bool tw = (id == "twitch");
+		twitchBox_->setVisible(tw);
+		if (tw)
+			refreshTwitchStatus();
+	}
 }
 
 void ChannelDialog::onModeChanged()
@@ -349,6 +390,98 @@ void ChannelDialog::setTopics(
 	topic_->setCurrentIndex(idx >= 0 ? idx : 0);
 }
 
+void ChannelDialog::refreshTwitchStatus()
+{
+	if (!twitchConnectBtn_)
+		return;
+	bool conn = !channel_.id.empty() &&
+		    twitch::Account(channel_.id).connected();
+	if (conn) {
+		QString who = QString::fromStdString(
+			twitch::Account(channel_.id).login());
+		twitchStatus_->setText(T("Dlg.TwitchConnected").arg(who));
+		twitchStatus_->setStyleSheet("color:#1db954;font-weight:bold;");
+		twitchConnectBtn_->setText(T("Dlg.TwitchReconnect"));
+	} else {
+		twitchStatus_->setText(T("Dlg.TwitchNotConnected"));
+		twitchStatus_->setStyleSheet("");
+		twitchConnectBtn_->setText(T("Dlg.TwitchConnect"));
+	}
+}
+
+void ChannelDialog::onConnectTwitch()
+{
+	if (channel_.id.empty())
+		channel_.id = new_uuid();
+
+	twitchConnectBtn_->setEnabled(false);
+	twitchStatus_->setStyleSheet("");
+	twitchStatus_->setText(T("Dlg.TwitchStarting"));
+
+	if (!twitchCancel_)
+		twitchCancel_ = std::make_shared<std::atomic<bool>>(false);
+	*twitchCancel_ = false;
+
+	std::string cid = channel_.id;
+	auto cancel = twitchCancel_;
+	QPointer<ChannelDialog> self(this);
+
+	std::thread([self, cid, cancel]() {
+		twitch::Account acc(cid);
+		twitch::DeviceCode dc = acc.begin_device();
+
+		if (dc.user_code.empty()) {
+			QString e = QString::fromStdString(
+				dc.error.empty() ? "No se pudo iniciar el login"
+						 : dc.error);
+			QMetaObject::invokeMethod(
+				qApp,
+				[self, e]() {
+					if (!self)
+						return;
+					self->twitchConnectBtn_->setEnabled(true);
+					self->twitchStatus_->setText(e);
+				},
+				Qt::QueuedConnection);
+			return;
+		}
+
+		// Open the activation page and show the code.
+		QString uri = QString::fromStdString(dc.verification_uri);
+		QString code = QString::fromStdString(dc.user_code);
+		QMetaObject::invokeMethod(
+			qApp,
+			[self, uri, code]() {
+				if (!self)
+					return;
+				if (!uri.isEmpty())
+					QDesktopServices::openUrl(QUrl(uri));
+				self->twitchStatus_->setText(
+					T("Dlg.TwitchEnterCode")
+						.arg(code)
+						.arg(uri));
+			},
+			Qt::QueuedConnection);
+
+		std::string err;
+		bool ok = acc.poll_device(
+			dc, [cancel]() { return cancel && cancel->load(); }, err);
+		QString qerr = QString::fromStdString(err);
+		QMetaObject::invokeMethod(
+			qApp,
+			[self, ok, qerr]() {
+				if (!self)
+					return;
+				self->twitchConnectBtn_->setEnabled(true);
+				if (ok)
+					self->refreshTwitchStatus();
+				else if (qerr != "cancelado")
+					self->twitchStatus_->setText(qerr);
+			},
+			Qt::QueuedConnection);
+	}).detach();
+}
+
 void ChannelDialog::onSavePastedTikTok()
 {
 	if (channel_.id.empty())
@@ -389,6 +522,13 @@ void ChannelDialog::accept()
 		channel_.hashtag_name = channel_.hashtag_id.empty()
 						? std::string()
 						: topic_->currentText().toStdString();
+	}
+
+	if (twitchBox_ && channel_.platform == "twitch") {
+		// For Twitch, the dialog owns the title (reuses channel_.title)
+		// and the category, pushed to Helix at go-live.
+		channel_.title = twitchTitle_->text().toStdString();
+		channel_.twitch_category = twitchCategory_->text().toStdString();
 	}
 
 	if (channel_.canvas == Canvas::Vertical && !vertical_available_) {

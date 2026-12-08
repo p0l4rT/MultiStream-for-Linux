@@ -3,6 +3,8 @@
 #include "config.hpp"
 
 #include <QDialog>
+#include <atomic>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +15,7 @@ class QCheckBox;
 class QStackedWidget;
 class QLabel;
 class QPushButton;
+class QGroupBox;
 
 namespace ms {
 
@@ -22,6 +25,7 @@ class ChannelDialog : public QDialog {
 	Q_OBJECT
 public:
 	ChannelDialog(Channel channel, bool vertical_available, QWidget *parent);
+	~ChannelDialog() override;
 
 	Channel result() const { return channel_; }
 
@@ -31,6 +35,7 @@ private slots:
 	void onConnectTikTok();      // embedded one-click login
 	void onSavePastedTikTok();   // manual paste fallback
 	void onLoadTopics();         // fetch TikTok topic list
+	void onConnectTwitch();      // Twitch device-code login
 	void accept() override;
 
 public:
@@ -43,6 +48,7 @@ private:
 	void applyServerForPlatform();
 	void refreshTikTokConnection(); // paint connect button per session state
 	void fetchTopics(bool userInitiated); // load TikTok topic list (async)
+	void refreshTwitchStatus();     // paint the Twitch connect button/label
 
 	Channel channel_;
 	bool vertical_available_;
@@ -63,6 +69,14 @@ private:
 	QComboBox *topic_ = nullptr;
 	QPushButton *loadTopicsBtn_ = nullptr;
 	bool topicsAutoLoaded_ = false;
+
+	// Twitch stream-data section (shown only for the Twitch platform).
+	QGroupBox *twitchBox_ = nullptr;
+	QLabel *twitchStatus_ = nullptr;
+	QPushButton *twitchConnectBtn_ = nullptr;
+	QLineEdit *twitchTitle_ = nullptr;
+	QLineEdit *twitchCategory_ = nullptr;
+	std::shared_ptr<std::atomic<bool>> twitchCancel_;
 };
 
 } // namespace ms

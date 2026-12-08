@@ -46,6 +46,10 @@ struct Channel {
 	std::string hashtag_id;
 	std::string hashtag_name;
 
+	// Twitch stream category/game name (resolved to a game id at go-live).
+	// The Twitch title reuses `title`.
+	std::string twitch_category;
+
 	// Per-broadcast metadata (edited in the Go Live dialog).
 	std::string title;     // overrides global title when non-empty
 };

@@ -4,6 +4,7 @@
 #include "../vertical.hpp"
 #include "../i18n.hpp"
 #include "../tiktok/tiktok-session.hpp"
+#include "../twitch/twitch.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -33,6 +34,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <cstring>
+#include <thread>
 
 namespace ms {
 
@@ -528,6 +531,30 @@ void MultiStreamDock::startChannel(const std::string &id)
 	if (c->mode == Mode::Relay && !StreamEngine::obs_main_output_active()) {
 		QMessageBox::warning(this, "MultiStream", T("Dock.RelayNeedsObs"));
 		return;
+	}
+
+	// Twitch: push title + category over Helix (best-effort, off the GUI).
+	if (c->platform == "twitch" && twitch::Account(id).connected()) {
+		std::string cid = id;
+		std::string title = titleForChannel(*c).toStdString();
+		std::string category = c->twitch_category;
+		std::thread([cid, title, category]() {
+			twitch::Account acc(cid);
+			std::string err, game_id;
+			if (!category.empty()) {
+				auto cats = acc.search_categories(category, err);
+				for (const auto &cat : cats) {
+					if (strcasecmp(cat.second.c_str(),
+						       category.c_str()) == 0) {
+						game_id = cat.first; // exact match
+						break;
+					}
+				}
+				if (game_id.empty() && !cats.empty())
+					game_id = cats.front().first;
+			}
+			acc.update_channel(title, game_id, err);
+		}).detach();
 	}
 
 	engine_->start(*c);
