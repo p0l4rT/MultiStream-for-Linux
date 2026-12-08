@@ -25,6 +25,8 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QApplication>
+#include <QMainWindow>
+#include <QDockWidget>
 
 #include <algorithm>
 #include <functional>
@@ -594,6 +596,27 @@ void MultiStreamDock::register_dock()
 	g_dock = new MultiStreamDock();
 	obs_frontend_add_dock_by_id("ms_multistream_dock",
 				    "MultiStream for Linux", g_dock);
+
+	// OBS applies its saved window layout (QMainWindow::restoreState) during
+	// startup, before plugins finish loading — so the dock we just added was
+	// not present then and got skipped. Re-apply the saved state for THIS
+	// dock now that it exists; restoreDockWidget() pulls its geometry and
+	// visibility from the last restoreState() blob OBS cached. If there is no
+	// saved entry (first run), fall back to showing it.
+	if (auto *mw = reinterpret_cast<QMainWindow *>(
+		    obs_frontend_get_main_window())) {
+		if (auto *dw = mw->findChild<QDockWidget *>(
+			    "ms_multistream_dock")) {
+			if (!mw->restoreDockWidget(dw))
+				dw->setVisible(true);
+			blog(LOG_INFO,
+			     "[multistream] dock registered (visible=%d)",
+			     dw->isVisible() ? 1 : 0);
+		} else {
+			blog(LOG_WARNING,
+			     "[multistream] dock wrapper not found after add");
+		}
+	}
 }
 
 void MultiStreamDock::unregister_dock()
