@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <sstream>
+#include <utility>
 
 namespace ms::tiktok {
 
@@ -297,8 +298,15 @@ ApiResult Client::studio_permission()
 		       nullptr);
 }
 
+ApiResult Client::hashtag_list()
+{
+	auto p = common_params();
+	p["live_studio"] = "1";
+	return request("GET", "/webcast/room/hashtag/list/", p, nullptr);
+}
+
 ApiResult Client::create_room(const std::string &title, bool vertical,
-			      long long hashtag_id)
+			      const std::string &hashtag_id)
 {
 	std::map<std::string, std::string> form = {
 		{"title", title},
@@ -310,7 +318,7 @@ ApiResult Client::create_room(const std::string &title, bool vertical,
 		{"star_comment_switch", "true"},
 		{"cover_uri", ""},
 		{"close_room_when_close_stream", "false"},
-		{"hashtag_id", std::to_string(hashtag_id)},
+		{"hashtag_id", hashtag_id.empty() ? "0" : hashtag_id},
 		{"game_tag_id", "0"},
 		{"multi_stream_scene", "0"},
 		{"multi_stream_source", vertical ? "1" : "0"},
@@ -328,6 +336,90 @@ ApiResult Client::ping_anchor(int status, const std::string &room_id,
 	};
 	return request("POST", "/webcast/room/ping/anchor/", common_params(),
 		       &form);
+}
+
+// The topic list shape isn't documented, so (like the reference project) walk
+// the response's "data" recursively and keep every object that looks like a
+// hashtag: it has an id (id_str, else id) and a name (title/show_name/full_name).
+static void walk_topics(obs_data_t *node, int depth,
+			std::vector<std::pair<std::string, std::string>> &out,
+			std::map<std::string, bool> &seen)
+{
+	if (!node || depth > 6)
+		return;
+
+	std::string id = obs_data_get_string(node, "id_str");
+	if (id.empty() && obs_data_has_user_value(node, "id")) {
+		long long v = obs_data_get_int(node, "id");
+		if (v != 0)
+			id = std::to_string(v);
+	}
+	std::string name = obs_data_get_string(node, "title");
+	if (name.empty())
+		name = obs_data_get_string(node, "show_name");
+	if (name.empty())
+		name = obs_data_get_string(node, "full_name");
+	if (!id.empty() && id != "0" && !name.empty() && !seen.count(id)) {
+		seen[id] = true;
+		out.push_back({id, name});
+	}
+
+	for (obs_data_item_t *it = obs_data_first(node); it;
+	     obs_data_item_next(&it)) {
+		enum obs_data_type t = obs_data_item_gettype(it);
+		if (t == OBS_DATA_OBJECT) {
+			obs_data_t *child = obs_data_item_get_obj(it);
+			walk_topics(child, depth + 1, out, seen);
+			obs_data_release(child);
+		} else if (t == OBS_DATA_ARRAY) {
+			obs_data_array_t *arr = obs_data_item_get_array(it);
+			size_t n = obs_data_array_count(arr);
+			for (size_t i = 0; i < n; i++) {
+				obs_data_t *e = obs_data_array_item(arr, i);
+				walk_topics(e, depth + 1, out, seen);
+				obs_data_release(e);
+			}
+			obs_data_array_release(arr);
+		}
+	}
+}
+
+static void collect_from(ApiResult &r,
+			 std::vector<std::pair<std::string, std::string>> &out,
+			 std::map<std::string, bool> &seen)
+{
+	if (!r.json)
+		return;
+	obs_data_t *data = obs_data_get_obj(r.json, "data");
+	walk_topics(data ? data : r.json, 0, out, seen);
+	if (data)
+		obs_data_release(data);
+}
+
+std::vector<std::pair<std::string, std::string>>
+fetch_topics(const std::vector<Cookie> &cookies, std::string &err)
+{
+	std::vector<std::pair<std::string, std::string>> out;
+	std::map<std::string, bool> seen;
+
+	Client c(cookies);
+	if (!c.detect_host(err))
+		return out;
+
+	ApiResult tags = c.hashtag_list();
+	collect_from(tags, out, seen);
+	if (tags.json)
+		obs_data_release(tags.json);
+
+	// Merge in anything exposed by create_info (topics live there too).
+	ApiResult info = c.create_info();
+	collect_from(info, out, seen);
+	if (info.json)
+		obs_data_release(info.json);
+
+	if (out.empty() && err.empty())
+		err = "TikTok no devolvió temas.";
+	return out;
 }
 
 } // namespace ms::tiktok

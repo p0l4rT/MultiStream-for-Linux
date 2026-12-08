@@ -3,6 +3,9 @@
 #include "config.hpp"
 
 #include <QDialog>
+#include <string>
+#include <utility>
+#include <vector>
 
 class QLineEdit;
 class QComboBox;
@@ -27,11 +30,19 @@ private slots:
 	void onModeChanged();
 	void onConnectTikTok();      // embedded one-click login
 	void onSavePastedTikTok();   // manual paste fallback
+	void onLoadTopics();         // fetch TikTok topic list
 	void accept() override;
+
+public:
+	// Populate the topic dropdown (called on the GUI thread after the
+	// background fetch). err non-empty marks a failure.
+	void setTopics(const std::vector<std::pair<std::string, std::string>> &topics,
+		       const QString &err);
 
 private:
 	void applyServerForPlatform();
 	void refreshTikTokConnection(); // paint connect button per session state
+	void fetchTopics(bool userInitiated); // load TikTok topic list (async)
 
 	Channel channel_;
 	bool vertical_available_;
@@ -49,6 +60,9 @@ private:
 	QLabel *tiktokStatus_ = nullptr;
 	QLineEdit *tiktokCookie_ = nullptr;
 	QPushButton *tiktokLoginBtn_ = nullptr;
+	QComboBox *topic_ = nullptr;
+	QPushButton *loadTopicsBtn_ = nullptr;
+	bool topicsAutoLoaded_ = false;
 };
 
 } // namespace ms

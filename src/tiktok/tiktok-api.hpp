@@ -43,13 +43,18 @@ public:
 	// GET /webcast/room/create_info/?live_studio=1  (precheck)
 	ApiResult create_info();
 
+	// GET /webcast/room/hashtag/list/?live_studio=1  (topic list)
+	ApiResult hashtag_list();
+
 	// GET /webcast/room/live_podcast/  (LIVE Studio permission state)
 	ApiResult studio_permission();
 
 	// POST /webcast/room/create/  (returns room + stream_url)
-	// vertical selects multi_stream_source=1.
+	// vertical selects multi_stream_source=1. hashtag_id is the topic id as a
+	// decimal string ("0" = none; kept as a string because the ids exceed
+	// 2^53 and must not lose precision).
 	ApiResult create_room(const std::string &title, bool vertical,
-			      long long hashtag_id = 0);
+			      const std::string &hashtag_id = "0");
 
 	// POST /webcast/room/ping/anchor/
 	ApiResult ping_anchor(int status, const std::string &room_id,
@@ -75,5 +80,11 @@ private:
 
 // Candidate webcast hosts derived from the account's idc cookie.
 std::vector<std::string> candidate_hosts(const std::vector<Cookie> &cookies);
+
+// Fetch the account's TikTok LIVE topic list (hashtags) using its cookies.
+// Returns {id, name} pairs (id as a decimal string). Blocking; call off the GUI
+// thread. On failure returns empty and sets err.
+std::vector<std::pair<std::string, std::string>>
+fetch_topics(const std::vector<Cookie> &cookies, std::string &err);
 
 } // namespace ms::tiktok

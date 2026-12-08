@@ -30,7 +30,8 @@ public:
 	~Live();
 
 	// Begin the go-live sequence asynchronously.
-	void start(const std::string &title, bool vertical);
+	void start(const std::string &title, bool vertical,
+		   const std::string &hashtag_id = "0");
 
 	// Stop: sends the finish ping and ends the heartbeat.
 	void stop();
@@ -38,7 +39,7 @@ public:
 	bool running() const { return running_.load(); }
 
 private:
-	void run(std::string title, bool vertical);
+	void run(std::string title, bool vertical, std::string hashtag_id);
 
 	std::vector<Cookie> cookies_;
 	Callbacks cb_;

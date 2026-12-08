@@ -488,6 +488,8 @@ void MultiStreamDock::startChannel(const std::string &id)
 		}
 		bool vertical = c->canvas == Canvas::Vertical;
 		std::string title = titleForChannel(*c).toStdString();
+		std::string hashtag = c->hashtag_id.empty() ? "0"
+							     : c->hashtag_id;
 		std::string cid = id;
 
 		tiktok::Live::Callbacks cbs;
@@ -516,7 +518,7 @@ void MultiStreamDock::startChannel(const std::string &id)
 		};
 
 		auto live = std::make_unique<tiktok::Live>(s.cookies(), cbs);
-		live->start(title, vertical);
+		live->start(title, vertical, hashtag);
 		tiktok_[id] = std::move(live);
 		onStatus(id, ChannelState::Connecting,
 			 obs_module_text("Dock.ConnectingTikTok"));

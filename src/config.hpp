@@ -41,6 +41,11 @@ struct Channel {
 	Mode mode = Mode::Manual;
 	bool enabled = true;   // the per-channel "include in this broadcast" toggle
 
+	// TikTok LIVE topic (hashtag), chosen in the channel dialog. id is a
+	// decimal string ("" / "0" = none); name is kept for display.
+	std::string hashtag_id;
+	std::string hashtag_name;
+
 	// Per-broadcast metadata (edited in the Go Live dialog).
 	std::string title;     // overrides global title when non-empty
 };

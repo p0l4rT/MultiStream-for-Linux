@@ -120,6 +120,8 @@ void MultiStreamConfig::load()
 		ch.mode = mode_from_str(obs_data_get_string(c, "mode"));
 		ch.enabled = obs_data_get_bool(c, "enabled");
 		ch.title = obs_data_get_string(c, "title");
+		ch.hashtag_id = obs_data_get_string(c, "hashtag_id");
+		ch.hashtag_name = obs_data_get_string(c, "hashtag_name");
 		channels.push_back(std::move(ch));
 		obs_data_release(c);
 	}
@@ -151,6 +153,8 @@ void MultiStreamConfig::save() const
 		obs_data_set_string(c, "mode", mode_to_str(ch.mode));
 		obs_data_set_bool(c, "enabled", ch.enabled);
 		obs_data_set_string(c, "title", ch.title.c_str());
+		obs_data_set_string(c, "hashtag_id", ch.hashtag_id.c_str());
+		obs_data_set_string(c, "hashtag_name", ch.hashtag_name.c_str());
 		obs_data_array_push_back(arr, c);
 		obs_data_release(c);
 	}

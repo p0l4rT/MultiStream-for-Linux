@@ -3,8 +3,10 @@
 #include "../tiktok/tiktok-session.hpp"
 #include "../tiktok/tiktok-login.hpp"
 #include "../tiktok/tiktok-browser.hpp"
+#include "../tiktok/tiktok-api.hpp"
 
 #include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QComboBox>
@@ -14,6 +16,11 @@
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QMessageBox>
+#include <QApplication>
+#include <QPointer>
+#include <QMetaObject>
+
+#include <thread>
 
 namespace ms {
 
@@ -102,6 +109,25 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	connect(tiktokLoginBtn_, &QPushButton::clicked, this,
 		&ChannelDialog::onConnectTikTok);
 
+	// Topic (hashtag) picker — set the LIVE topic sent when the room is made.
+	auto *topicRow = new QHBoxLayout();
+	topicRow->addWidget(new QLabel(T("Dlg.Topic"), ttPage));
+	topic_ = new QComboBox(ttPage);
+	topic_->addItem(T("Dlg.TopicNone"), QString());
+	if (!channel_.hashtag_id.empty() && channel_.hashtag_id != "0") {
+		QString nm = channel_.hashtag_name.empty()
+				     ? QString::fromStdString(channel_.hashtag_id)
+				     : QString::fromStdString(channel_.hashtag_name);
+		topic_->addItem(nm, QString::fromStdString(channel_.hashtag_id));
+		topic_->setCurrentIndex(1);
+	}
+	loadTopicsBtn_ = new QPushButton(T("Dlg.LoadTopics"), ttPage);
+	topicRow->addWidget(topic_, 1);
+	topicRow->addWidget(loadTopicsBtn_);
+	ttLayout->addLayout(topicRow);
+	connect(loadTopicsBtn_, &QPushButton::clicked, this,
+		&ChannelDialog::onLoadTopics);
+
 	// Fallback: paste the session (always available).
 	auto *orLabel = new QLabel(T("Dlg.OrPaste"), ttPage);
 	orLabel->setAlignment(Qt::AlignCenter);
@@ -177,8 +203,15 @@ void ChannelDialog::onModeChanged()
 	modeStack_->setCurrentIndex(studio ? 1 : 0);
 	if (relayHint_)
 		relayHint_->setVisible(relay);
-	if (studio)
+	if (studio) {
 		refreshTikTokConnection();
+		// Pull the topic list automatically the first time the TikTok
+		// page is shown (if a session is already connected).
+		if (!topicsAutoLoaded_) {
+			topicsAutoLoaded_ = true;
+			fetchTopics(false);
+		}
+	}
 }
 
 // Paint the connect button and status label to clearly show whether this
@@ -243,6 +276,8 @@ void ChannelDialog::onConnectTikTok()
 				this, T("Dlg.ConnectedTitle"),
 				T("Dlg.ConnectedMsg")
 					.arg(QString::fromStdString(browser)));
+			// Now that we have a session, fill the topic list.
+			fetchTopics(false);
 			return;
 		}
 	}
@@ -253,6 +288,65 @@ void ChannelDialog::onConnectTikTok()
 				T("Dlg.OpenedLoginMsg"));
 	tiktokStatus_->setText(err.empty() ? T("Dlg.SignInAndRetry")
 					   : QString::fromStdString(err));
+}
+
+void ChannelDialog::onLoadTopics()
+{
+	fetchTopics(true);
+}
+
+void ChannelDialog::fetchTopics(bool userInitiated)
+{
+	if (channel_.id.empty() || !tiktok::Session(channel_.id).has_session()) {
+		// Auto-load stays silent; only a button press explains the problem.
+		if (userInitiated)
+			QMessageBox::information(this, "TikTok",
+						T("Dlg.TopicConnectFirst"));
+		return;
+	}
+	loadTopicsBtn_->setEnabled(false);
+	loadTopicsBtn_->setText(T("Dlg.TopicLoading"));
+
+	auto cookies = tiktok::Session(channel_.id).cookies();
+	QPointer<ChannelDialog> self(this);
+	std::thread([self, cookies]() {
+		std::string err;
+		auto topics = tiktok::fetch_topics(cookies, err);
+		QString qerr = QString::fromStdString(err);
+		// Marshal back to the GUI thread; qApp outlives the dialog, and we
+		// null-check the dialog before touching it.
+		QMetaObject::invokeMethod(
+			qApp,
+			[self, topics, qerr]() {
+				if (self)
+					self->setTopics(topics, qerr);
+			},
+			Qt::QueuedConnection);
+	}).detach();
+}
+
+void ChannelDialog::setTopics(
+	const std::vector<std::pair<std::string, std::string>> &topics,
+	const QString &err)
+{
+	loadTopicsBtn_->setEnabled(true);
+	loadTopicsBtn_->setText(T("Dlg.LoadTopics"));
+	if (topics.empty()) {
+		QMessageBox::warning(this, "TikTok",
+				     err.isEmpty() ? T("Dlg.TopicNone") : err);
+		return;
+	}
+	QString keep = topic_->currentData().toString();
+	if (keep.isEmpty())
+		keep = QString::fromStdString(channel_.hashtag_id);
+
+	topic_->clear();
+	topic_->addItem(T("Dlg.TopicNone"), QString());
+	for (const auto &t : topics)
+		topic_->addItem(QString::fromStdString(t.second),
+				QString::fromStdString(t.first));
+	int idx = topic_->findData(keep);
+	topic_->setCurrentIndex(idx >= 0 ? idx : 0);
 }
 
 void ChannelDialog::onSavePastedTikTok()
@@ -287,6 +381,14 @@ void ChannelDialog::accept()
 		channel_.mode = mi == 2 ? Mode::TikTokStudio
 				: mi == 1 ? Mode::Relay
 					  : Mode::Manual;
+	}
+
+	if (topic_) {
+		channel_.hashtag_id =
+			topic_->currentData().toString().toStdString();
+		channel_.hashtag_name = channel_.hashtag_id.empty()
+						? std::string()
+						: topic_->currentText().toStdString();
 	}
 
 	if (channel_.canvas == Canvas::Vertical && !vertical_available_) {

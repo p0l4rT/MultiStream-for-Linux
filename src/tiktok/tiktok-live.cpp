@@ -19,7 +19,8 @@ Live::~Live()
 		thread_.join();
 }
 
-void Live::start(const std::string &title, bool vertical)
+void Live::start(const std::string &title, bool vertical,
+		 const std::string &hashtag_id)
 {
 	if (running_.load())
 		return;
@@ -27,7 +28,7 @@ void Live::start(const std::string &title, bool vertical)
 	running_ = true;
 	if (thread_.joinable())
 		thread_.join();
-	thread_ = std::thread(&Live::run, this, title, vertical);
+	thread_ = std::thread(&Live::run, this, title, vertical, hashtag_id);
 }
 
 void Live::stop()
@@ -41,7 +42,7 @@ static std::string json_str(obs_data_t *d, const char *k)
 	return v ? v : "";
 }
 
-void Live::run(std::string title, bool vertical)
+void Live::run(std::string title, bool vertical, std::string hashtag_id)
 {
 	auto fail = [&](const std::string &m) {
 		running_ = false;
@@ -77,7 +78,7 @@ void Live::run(std::string title, bool vertical)
 
 	if (cb_.on_info)
 		cb_.on_info("Creando sala en TikTok...");
-	ApiResult room = client_->create_room(title, vertical);
+	ApiResult room = client_->create_room(title, vertical, hashtag_id);
 	if (!room.ok() || room.status_code != 0) {
 		std::string m = json_str(room.json, "message");
 		if (room.json)
