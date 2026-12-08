@@ -29,6 +29,7 @@
 #include <QDockWidget>
 #include <QPointer>
 #include <QByteArray>
+#include <QTimer>
 
 #include <algorithm>
 #include <functional>
@@ -214,11 +215,9 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 	goLiveBtn_->setIcon(QIcon(dot_icon(Qt::white, 14)));
 	goLiveBtn_->setIconSize(QSize(14, 14));
 	goLiveBtn_->setStyleSheet(
-		"QPushButton{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-		"stop:0 #ff5a5a,stop:1 #e01e1e);color:white;font-weight:bold;"
+		"QPushButton{background:#e01e1e;color:white;font-weight:bold;"
 		"font-size:13px;padding:9px 18px;border:none;border-radius:9px;}"
-		"QPushButton:hover{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-		"stop:0 #ff6b6b,stop:1 #f02a2a);}"
+		"QPushButton:hover{background:#f02a2a;}"
 		"QPushButton:pressed{background:#c81818;}");
 
 	stopAllBtn_ = new QPushButton(T("Dock.StopAll"), this);
@@ -622,26 +621,6 @@ void MultiStreamDock::register_dock()
 						area = Qt::RightDockWidgetArea;
 					mw->addDockWidget(area, dw);
 					dw->setFloating(false);
-					// A docked widget's size is owned by the
-					// main-window layout, not its geometry, so
-					// reapply it with resizeDocks once the
-					// layout has settled (deferred).
-					int w = c.dock_w, h = c.dock_h;
-					if (w > 0 || h > 0) {
-						QMetaObject::invokeMethod(
-							mw,
-							[mw, dw, w, h]() {
-								if (w > 0)
-									mw->resizeDocks(
-										{dw}, {w},
-										Qt::Horizontal);
-								if (h > 0)
-									mw->resizeDocks(
-										{dw}, {h},
-										Qt::Vertical);
-							},
-							Qt::QueuedConnection);
-					}
 				}
 				dw->restoreGeometry(QByteArray::fromBase64(
 					QByteArray::fromStdString(
@@ -650,6 +629,25 @@ void MultiStreamDock::register_dock()
 				mw->restoreDockWidget(dw); // first run: best effort
 			}
 			dw->setVisible(c.dock_visible);
+
+			// A docked widget's size is owned by the main-window
+			// layout (geometry/resizeDocks get overridden on load).
+			// Force the saved content size with a temporary min=max
+			// constraint so Qt lays the dock out at that size, then
+			// release it a moment later so the user can still resize.
+			if (!c.dock_floating && (c.dock_w > 0 || c.dock_h > 0)) {
+				if (c.dock_w > 0)
+					g_dock->setFixedWidth(c.dock_w);
+				if (c.dock_h > 0)
+					g_dock->setFixedHeight(c.dock_h);
+				QTimer::singleShot(400, g_dock, []() {
+					if (!g_dock)
+						return;
+					g_dock->setMinimumSize(0, 0);
+					g_dock->setMaximumSize(QWIDGETSIZE_MAX,
+							       QWIDGETSIZE_MAX);
+				});
+			}
 			blog(LOG_INFO,
 			     "[multistream] dock registered "
 			     "(visible=%d floating=%d area=%d)",
@@ -672,10 +670,12 @@ void MultiStreamDock::prepare_shutdown()
 	MultiStreamConfig &c = g_dock->cfg_;
 	c.dock_visible = dw->isVisible();
 	c.dock_floating = dw->isFloating();
-	if (dw->width() > 0)
-		c.dock_w = dw->width();
-	if (dw->height() > 0)
-		c.dock_h = dw->height();
+	// Save the CONTENT size (g_dock), since that's what we constrain on
+	// restore — not the wrapper, which includes the title bar.
+	if (g_dock->width() > 0)
+		c.dock_w = g_dock->width();
+	if (g_dock->height() > 0)
+		c.dock_h = g_dock->height();
 	if (auto *mw = reinterpret_cast<QMainWindow *>(
 		    obs_frontend_get_main_window())) {
 		Qt::DockWidgetArea a = mw->dockWidgetArea(dw);
