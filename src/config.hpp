@@ -50,6 +50,9 @@ struct Channel {
 	// The Twitch title reuses `title`.
 	std::string twitch_category;
 
+	// Kick stream category name (resolved to a category id at go-live).
+	std::string kick_category;
+
 	// Per-broadcast metadata (edited in the Go Live dialog).
 	std::string title;     // overrides global title when non-empty
 };

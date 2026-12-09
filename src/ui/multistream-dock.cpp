@@ -211,17 +211,12 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(8, 8, 8, 8);
 
-	// Header.
+	// Header. The go-live window opens automatically when OBS starts
+	// streaming (see on_frontend_event), so there is no manual button.
 	auto *header = new QHBoxLayout();
-	goLiveBtn_ = new QPushButton(T("Dock.GoLive"), this);
-	goLiveBtn_->setCursor(Qt::PointingHandCursor);
-	goLiveBtn_->setIcon(QIcon(dot_icon(Qt::white, 14)));
-	goLiveBtn_->setIconSize(QSize(14, 14));
-	goLiveBtn_->setStyleSheet(
-		"QPushButton{background:#e01e1e;color:white;font-weight:bold;"
-		"font-size:13px;padding:9px 18px;border:none;border-radius:9px;}"
-		"QPushButton:hover{background:#f02a2a;}"
-		"QPushButton:pressed{background:#c81818;}");
+	auto *hint = new QLabel(T("Dock.GoLiveHint"), this);
+	hint->setWordWrap(true);
+	hint->setStyleSheet("color: palette(mid); font-size:11px;");
 
 	stopAllBtn_ = new QPushButton(T("Dock.StopAll"), this);
 	stopAllBtn_->setCursor(Qt::PointingHandCursor);
@@ -235,10 +230,10 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 		"QPushButton:pressed{background:#20242a;}"
 		"QPushButton:disabled{color:#5a6069;border-color:#2a2f36;}");
 
-	header->addWidget(goLiveBtn_);
 	header->addWidget(stopAllBtn_);
 	header->addStretch();
 	root->addLayout(header);
+	root->addWidget(hint);
 
 	verticalBadge_ = new QLabel(this);
 	verticalBadge_->setWordWrap(true);
@@ -257,8 +252,6 @@ MultiStreamDock::MultiStreamDock(QWidget *parent) : QFrame(parent)
 	root->addWidget(addBtn);
 
 	connect(addBtn, &QPushButton::clicked, this, &MultiStreamDock::addChannel);
-	connect(goLiveBtn_, &QPushButton::clicked, this,
-		&MultiStreamDock::openGoLive);
 	connect(stopAllBtn_, &QPushButton::clicked, this,
 		&MultiStreamDock::stopAll);
 
@@ -279,10 +272,29 @@ MultiStreamDock::~MultiStreamDock()
 void MultiStreamDock::on_frontend_event(enum obs_frontend_event event,
 					void *data)
 {
-	if (event != OBS_FRONTEND_EVENT_STREAMING_STOPPING &&
-	    event != OBS_FRONTEND_EVENT_STREAMING_STOPPED)
+	auto *self = static_cast<MultiStreamDock *>(data);
+	if (event == OBS_FRONTEND_EVENT_STREAMING_STARTED) {
+		run_on_gui([self]() { self->onObsStreamingStarted(); });
 		return;
-	static_cast<MultiStreamDock *>(data)->onObsStreamingStopped();
+	}
+	if (event == OBS_FRONTEND_EVENT_STREAMING_STOPPING ||
+	    event == OBS_FRONTEND_EVENT_STREAMING_STOPPED)
+		self->onObsStreamingStopped();
+}
+
+void MultiStreamDock::onObsStreamingStarted()
+{
+	// OBS just went live. Offer the go-live window so the broadcaster can
+	// set each channel's title/category, then launch the enabled channels.
+	bool anyEnabled = false;
+	for (const auto &ch : cfg_.channels)
+		if (ch.enabled) {
+			anyEnabled = true;
+			break;
+		}
+	if (!anyEnabled)
+		return;
+	openGoLive();
 }
 
 void MultiStreamDock::onObsStreamingStopped()

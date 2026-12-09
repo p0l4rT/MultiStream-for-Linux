@@ -54,6 +54,7 @@ private:
 
 	// OBS frontend events: stop relay channels when OBS leaves live.
 	static void on_frontend_event(enum obs_frontend_event event, void *data);
+	void onObsStreamingStarted();
 	void onObsStreamingStopped();
 
 	MultiStreamConfig cfg_;
@@ -63,7 +64,6 @@ private:
 
 	QVBoxLayout *listLayout_ = nullptr;
 	QLabel *verticalBadge_ = nullptr;
-	QPushButton *goLiveBtn_ = nullptr;
 	QPushButton *stopAllBtn_ = nullptr;
 	bool vertical_available_ = false;
 };

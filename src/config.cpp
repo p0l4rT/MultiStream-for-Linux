@@ -123,6 +123,7 @@ void MultiStreamConfig::load()
 		ch.hashtag_id = obs_data_get_string(c, "hashtag_id");
 		ch.hashtag_name = obs_data_get_string(c, "hashtag_name");
 		ch.twitch_category = obs_data_get_string(c, "twitch_category");
+		ch.kick_category = obs_data_get_string(c, "kick_category");
 		channels.push_back(std::move(ch));
 		obs_data_release(c);
 	}
@@ -157,6 +158,7 @@ void MultiStreamConfig::save() const
 		obs_data_set_string(c, "hashtag_id", ch.hashtag_id.c_str());
 		obs_data_set_string(c, "hashtag_name", ch.hashtag_name.c_str());
 		obs_data_set_string(c, "twitch_category", ch.twitch_category.c_str());
+		obs_data_set_string(c, "kick_category", ch.kick_category.c_str());
 		obs_data_array_push_back(arr, c);
 		obs_data_release(c);
 	}
