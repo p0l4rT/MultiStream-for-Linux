@@ -12,8 +12,9 @@ sin pelearte con claves ni servidores.
 
 ![MultiStream for Linux — dock dentro de OBS](docs/screenshot.png)
 
-<sub>Mockup del dock: logos reales de cada red, botón activo/inactivo por canal,
-y el punto verde 🟢 que indica la cuenta de TikTok conectada.</sub>
+<sub>Mockup del dock: logos reales de cada red, botón de activar por canal, un icono
+de canvas (horizontal/vertical) y un punto de estado en vivo — 🟢 en vivo,
+🔴 apagado, 🟠 conectando.</sub>
 
 ---
 
@@ -29,8 +30,8 @@ La mayoría de plugins te obligan a copiar y pegar una clave RTMP a mano. Aquí 
 - El plugin obtiene el **servidor y la clave RTMP automáticamente** usando el
   flujo **TikTok LIVE Studio**, crea la sala con tu título y manda el
   *heartbeat*. **Nunca ve tu contraseña.**
-- En el dock, un **punto verde** 🟢 junto al canal indica que la cuenta está
-  conectada.
+- En el dock, un **punto de estado** junto a cada canal indica si está **en vivo**
+  (🟢), **apagado** (🔴) o **conectando** (🟠).
 
 Y por supuesto también puedes transmitir a **Twitch, Kick, YouTube, Facebook,
 X, Instagram y Custom RTMP** — cada uno con su logo en la lista.
@@ -50,8 +51,14 @@ X, Instagram y Custom RTMP** — cada uno con su logo en la lista.
   (heredando los ajustes de tu perfil de OBS) y se reparte a todos los canales
   horizontales. El vertical usa un segundo encoder con su propia resolución para
   que **no salga deformado**. El audio se codifica una sola vez.
-- **Botón "Iniciar Live"**: abre una ventana para editar el título antes de
-  arrancar, repasar qué canales salen y en qué formato, con la subida estimada.
+- **Fijar título y categoría por plataforma**: conecta **Twitch** / **Kick**
+  (OAuth — solo inicias sesión) y el plugin fija tu **título y categoría** al
+  iniciar; elige también un **tema de LIVE de TikTok**.
+- **Ventana de inicio automática**: al empezar a transmitir en OBS, se abre una
+  ventana con una pestaña por canal para fijar su título y categoría/tema — más
+  una pestaña **★ Principal (OBS)** para la plataforma a la que OBS ya transmite
+  (le fija los metadatos sin enviar el video dos veces). Pulsa **Listo** y se
+  lanzan todos los canales activos.
 - **Iniciar / Terminar por canal** y **"Terminar todas"**.
 - **Reconexión automática** por canal, sin afectar a los demás.
 

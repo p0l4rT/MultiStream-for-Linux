@@ -12,8 +12,9 @@ fiddling with stream keys or servers.
 
 ![MultiStream for Linux — dock inside OBS](docs/screenshot.png)
 
-<sub>Dock mockup: real logo for each network, an active/inactive button per
-channel, and the green dot 🟢 that shows the TikTok account is connected.</sub>
+<sub>Dock mockup: real logo for each network, an enable button per channel, a
+canvas icon (horizontal/vertical) and a live-state dot — 🟢 live, 🔴 offline,
+🟠 connecting.</sub>
 
 ---
 
@@ -29,8 +30,8 @@ Most plugins force you to copy and paste an RTMP key by hand. Not here:
 - The plugin fetches the **RTMP server and key automatically** using the **TikTok
   LIVE Studio** flow, creates the room with your title, and sends the *heartbeat*.
   **It never sees your password.**
-- In the dock, a **green dot** 🟢 next to the channel means the account is
-  connected.
+- In the dock, a **status dot** next to each channel shows whether it's **live**
+  (🟢), **offline** (🔴) or **connecting** (🟠).
 
 And of course you can also stream to **Twitch, Kick, YouTube, Facebook, X,
 Instagram and Custom RTMP** — each with its own logo in the list.
@@ -50,8 +51,14 @@ Instagram and Custom RTMP** — each with its own logo in the list.
   profile settings) and fanned out to every horizontal channel. The vertical one
   uses a second encoder with its own resolution so it **won't come out stretched**.
   Audio is encoded only once.
-- **"Go Live" button**: opens a window to edit the title before starting, review
-  which channels go out and in what format, with the estimated upload bandwidth.
+- **Set title & category per platform**: connect **Twitch** / **Kick** (OAuth —
+  you just log in) and the plugin sets your stream **title and category** on
+  go-live; pick a **TikTok LIVE topic** too.
+- **Automatic go-live window**: when you start streaming in OBS, a window opens
+  with one tab per channel to set its title and category/topic — plus a
+  **★ Principal (OBS)** tab for the platform OBS itself streams to (its metadata
+  is set without sending the video twice). Press **Done** and every enabled
+  channel launches.
 - **Start / Stop per channel** and **"Stop all"**.
 - **Automatic reconnect** per channel, without affecting the others.
 
