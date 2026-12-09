@@ -4,6 +4,9 @@
 #include "../tiktok/tiktok-session.hpp"
 #include "../tiktok/tiktok-api.hpp"
 #include "../twitch/twitch.hpp"
+#include "../kick/kick.hpp"
+#include "../stream-engine.hpp"
+#include "oauth-connect.hpp"
 
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -31,6 +34,8 @@ GoLiveDialog::GoLiveDialog(MultiStreamConfig *cfg, bool vertical_available,
 
 	auto *root = new QVBoxLayout(this);
 
+	mainPlatform_ = StreamEngine::obs_main_platform();
+
 	auto *intro = new QLabel(T("GoLive.Intro"), this);
 	intro->setWordWrap(true);
 	intro->setStyleSheet("color: palette(mid);");
@@ -39,7 +44,20 @@ GoLiveDialog::GoLiveDialog(MultiStreamConfig *cfg, bool vertical_available,
 	tabs_ = new QTabWidget(this);
 	root->addWidget(tabs_, 1);
 
-	bool anyEnabled = false;
+	// If OBS's own output streams to a platform the user has NO channel for,
+	// give it its own "Principal (OBS)" tab so the title/category can still
+	// be set (through that platform's own account, connected right here).
+	bool hasMainChannel = false;
+	for (const auto &ch : cfg_->channels)
+		if (ch.enabled && ch.platform == mainPlatform_) {
+			hasMainChannel = true;
+			break;
+		}
+	bool mainTab = !mainPlatform_.empty() && !hasMainChannel;
+	if (mainTab)
+		buildMainTab(mainPlatform_);
+
+	bool anyEnabled = mainTab;
 	for (const auto &ch : cfg_->channels) {
 		if (!ch.enabled)
 			continue;
@@ -104,18 +122,39 @@ void GoLiveDialog::buildTab(const Channel &ch)
 	const bool twitch = (ch.platform == "twitch");
 	const bool kick = (ch.platform == "kick");
 	const bool tiktok = (ch.mode == Mode::TikTokStudio);
+	const bool principal =
+		!mainPlatform_.empty() && ch.platform == mainPlatform_;
+
+	if (principal) {
+		auto *pnote = new QLabel(T("GoLive.PrincipalNote"), page);
+		pnote->setWordWrap(true);
+		pnote->setStyleSheet("color:#5cb85c;");
+		form->addRow(pnote);
+	}
+
+	auto helpLabel = [page](const QString &text, const QString &tip) {
+		auto *l = new QLabel(text + "  ⓘ", page);
+		l->setToolTip(tip);
+		return l;
+	};
 
 	if (twitch || kick || tiktok) {
 		t.title = new QLineEdit(QString::fromStdString(ch.title), page);
 		t.title->setPlaceholderText(T("GoLive.TitlePlaceholder"));
-		form->addRow(T("GoLive.TitleField"), t.title);
+		t.title->setToolTip(T("GoLive.TitleHelp"));
+		form->addRow(helpLabel(T("GoLive.TitleField"),
+				       T("GoLive.TitleHelp")),
+			     t.title);
 	}
 
 	if (twitch || kick) {
 		std::string cat = twitch ? ch.twitch_category : ch.kick_category;
 		t.category = new QLineEdit(QString::fromStdString(cat), page);
 		t.category->setPlaceholderText(T("GoLive.CategoryPlaceholder"));
-		form->addRow(T("GoLive.CategoryField"), t.category);
+		t.category->setToolTip(T("GoLive.CategoryHelp"));
+		form->addRow(helpLabel(T("GoLive.CategoryField"),
+				       T("GoLive.CategoryHelp")),
+			     t.category);
 	}
 
 	if (tiktok) {
@@ -130,7 +169,10 @@ void GoLiveDialog::buildTab(const Channel &ch)
 					 QString::fromStdString(ch.hashtag_id));
 			t.topic->setCurrentIndex(1);
 		}
-		form->addRow(T("GoLive.TopicField"), t.topic);
+		t.topic->setToolTip(T("GoLive.TopicHelp"));
+		form->addRow(helpLabel(T("GoLive.TopicField"),
+				       T("GoLive.TopicHelp")),
+			     t.topic);
 	}
 
 	// Connection hints for the platforms that push via an account.
@@ -140,13 +182,13 @@ void GoLiveDialog::buildTab(const Channel &ch)
 		hint->setStyleSheet("color:#d9534f;");
 		form->addRow(hint);
 	}
-	if (kick) {
-		auto *hint = new QLabel(T("GoLive.KickSoon"), page);
+	if (kick && !kick::Account(ch.id).connected()) {
+		auto *hint = new QLabel(T("GoLive.KickConnectHint"), page);
 		hint->setWordWrap(true);
-		hint->setStyleSheet("color: palette(mid);");
+		hint->setStyleSheet("color:#d9534f;");
 		form->addRow(hint);
 	}
-	if (ch.mode == Mode::Relay) {
+	if (ch.mode == Mode::Relay && !principal) {
 		auto *note = new QLabel(T("GoLive.RelayNote"), page);
 		note->setWordWrap(true);
 		note->setStyleSheet("color: palette(mid);");
@@ -159,11 +201,135 @@ void GoLiveDialog::buildTab(const Channel &ch)
 		form->addRow(note);
 	}
 
-	QString tabName = QString("%1  (%2)")
-				  .arg(QString::fromStdString(ch.name))
-				  .arg(canvasTxt);
-	tabs_->addTab(page, tabName);
+	QString tabName = principal
+				  ? QString("★ %1").arg(
+					    QString::fromStdString(ch.name))
+				  : QString("%1  (%2)")
+					    .arg(QString::fromStdString(ch.name))
+					    .arg(canvasTxt);
+	int idx = tabs_->addTab(page, tabName);
+	if (principal)
+		tabs_->setTabToolTip(idx, T("GoLive.PrincipalNote"));
 	chTabs_.push_back(t);
+}
+
+void GoLiveDialog::buildMainTab(const std::string &platform)
+{
+	auto *page = new QWidget(tabs_);
+	auto *form = new QFormLayout(page);
+	QString p = QString::fromStdString(platform);
+
+	auto *head = new QLabel(T("GoLive.MainTabHead").arg(p), page);
+	head->setWordWrap(true);
+	head->setStyleSheet("color:#5cb85c;font-weight:bold;");
+	form->addRow(head);
+
+	const bool apiAvail = (platform == "twitch" || platform == "kick");
+	if (!apiAvail) {
+		// YouTube (no API yet) or unknown: just explain.
+		auto *note = new QLabel(T("GoLive.MainTabNoApi").arg(p), page);
+		note->setWordWrap(true);
+		note->setStyleSheet("color: palette(mid);");
+		form->addRow(note);
+		tabs_->addTab(page, "★ " + p);
+		return;
+	}
+
+	ChannelTab t;
+	t.mainSynthetic = true;
+	t.platform = platform;
+	t.id = "main_" + platform; // synthetic account id, not a channel
+
+	t.title = new QLineEdit(QString::fromStdString(cfg_->main_title), page);
+	t.title->setPlaceholderText(T("GoLive.TitlePlaceholder"));
+	t.title->setToolTip(T("GoLive.TitleHelp"));
+	auto *titleLbl = new QLabel(T("GoLive.TitleField") + "  ⓘ", page);
+	titleLbl->setToolTip(T("GoLive.TitleHelp"));
+	form->addRow(titleLbl, t.title);
+
+	t.category =
+		new QLineEdit(QString::fromStdString(cfg_->main_category), page);
+	t.category->setPlaceholderText(T("GoLive.CategoryPlaceholder"));
+	t.category->setToolTip(T("GoLive.CategoryHelp"));
+	auto *catLbl = new QLabel(T("GoLive.CategoryField") + "  ⓘ", page);
+	catLbl->setToolTip(T("GoLive.CategoryHelp"));
+	form->addRow(catLbl, t.category);
+
+	t.status = new QLabel(page);
+	t.status->setWordWrap(true);
+	t.connectBtn = new QPushButton(page);
+	form->addRow(t.status);
+	form->addRow(t.connectBtn);
+
+	std::string acc = t.id;
+	connect(t.connectBtn, &QPushButton::clicked, this,
+		[this, acc]() { onConnectMain(acc); });
+
+	tabs_->addTab(page, "★ " + p);
+	chTabs_.push_back(t);
+	refreshMainStatus(acc);
+}
+
+void GoLiveDialog::refreshMainStatus(const std::string &accountId)
+{
+	ChannelTab *t = nullptr;
+	for (auto &c : chTabs_)
+		if (c.mainSynthetic && c.id == accountId)
+			t = &c;
+	if (!t || !t->connectBtn)
+		return;
+
+	bool conn = (t->platform == "twitch")
+			    ? twitch::Account(accountId).connected()
+			    : kick::Account(accountId).connected();
+	if (conn) {
+		t->status->setText(T("GoLive.MainConnected"));
+		t->status->setStyleSheet("color:#5cb85c;font-weight:bold;");
+		t->connectBtn->setText(T("Dlg.TwitchReconnect"));
+	} else {
+		t->status->setText(T("GoLive.MainConnectHint"));
+		t->status->setStyleSheet("color:#d9534f;");
+		t->connectBtn->setText(T("GoLive.MainConnect").arg(
+			QString::fromStdString(t->platform)));
+	}
+}
+
+void GoLiveDialog::onConnectMain(const std::string &accountId)
+{
+	ChannelTab *t = nullptr;
+	for (auto &c : chTabs_)
+		if (c.mainSynthetic && c.id == accountId)
+			t = &c;
+	if (!t)
+		return;
+
+	QLabel *status = t->status;
+	QPushButton *btn = t->connectBtn;
+	std::string plat = t->platform;
+	btn->setEnabled(false);
+
+	auto progress = [status](QString m) { status->setText(m); };
+	auto done = [this, btn, status, accountId](bool ok, QString err) {
+		btn->setEnabled(true);
+		if (ok)
+			refreshMainStatus(accountId);
+		else if (err != "cancelado")
+			status->setText(err);
+	};
+
+	if (plat == "twitch") {
+		connect_twitch(this, accountId, progress, done);
+	} else {
+		// Kick needs local credentials; prompt for them if missing.
+		if (!kick::load_app_creds().ok) {
+			if (!edit_kick_credentials(this)) {
+				btn->setEnabled(true);
+				refreshMainStatus(accountId);
+				return;
+			}
+		}
+		connect_kick(this, accountId, progress, done);
+	}
 }
 
 void GoLiveDialog::loadTopicsFor(const std::string &id)
@@ -211,6 +377,16 @@ void GoLiveDialog::setTopicsFor(
 void GoLiveDialog::onAccept()
 {
 	for (const auto &t : chTabs_) {
+		if (t.mainSynthetic) {
+			// The "Principal (OBS)" tab: store in the global fields,
+			// not a channel.
+			if (t.title)
+				cfg_->main_title = t.title->text().toStdString();
+			if (t.category)
+				cfg_->main_category =
+					t.category->text().toStdString();
+			continue;
+		}
 		Channel *c = cfg_->find(t.id);
 		if (!c)
 			continue;

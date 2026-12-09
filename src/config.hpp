@@ -61,6 +61,12 @@ struct MultiStreamConfig {
 	std::vector<Channel> channels;
 	std::string global_title;      // default title applied to studio-capable chans
 
+	// Title/category for OBS's own main output platform (edited in the
+	// go-live window's "Principal (OBS)" tab; pushed via that platform's
+	// API). Not tied to any multistream channel.
+	std::string main_title;
+	std::string main_category;
+
 	// Vertical encoder settings (horizontal inherits the OBS profile).
 	int vertical_bitrate = 6000;   // kbps
 

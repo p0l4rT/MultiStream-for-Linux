@@ -5,6 +5,7 @@
 #include "../i18n.hpp"
 #include "../tiktok/tiktok-session.hpp"
 #include "../twitch/twitch.hpp"
+#include "../kick/kick.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -540,7 +541,14 @@ void MultiStreamDock::startChannel(const std::string &id)
 		return;
 	}
 
-	if (c->mode == Mode::Relay && !StreamEngine::obs_main_output_active()) {
+	// If this channel targets the same platform OBS already streams to by
+	// itself, don't re-send the video (that would double the stream); we
+	// still push its title/category below.
+	std::string mainPlat = StreamEngine::obs_main_platform();
+	bool isPrincipal = !c->platform.empty() && c->platform == mainPlat;
+
+	if (!isPrincipal && c->mode == Mode::Relay &&
+	    !StreamEngine::obs_main_output_active()) {
 		QMessageBox::warning(this, "MultiStream", T("Dock.RelayNeedsObs"));
 		return;
 	}
@@ -569,7 +577,34 @@ void MultiStreamDock::startChannel(const std::string &id)
 		}).detach();
 	}
 
-	engine_->start(*c);
+	// Kick: push title + category over the public API (best-effort).
+	if (c->platform == "kick" && kick::Account(id).connected()) {
+		std::string cid = id;
+		std::string title = titleForChannel(*c).toStdString();
+		std::string category = c->kick_category;
+		std::thread([cid, title, category]() {
+			kick::Account acc(cid);
+			std::string err, category_id;
+			if (!category.empty()) {
+				auto cats = acc.search_categories(category, err);
+				for (const auto &cat : cats) {
+					if (strcasecmp(cat.second.c_str(),
+						       category.c_str()) == 0) {
+						category_id = cat.first;
+						break;
+					}
+				}
+				if (category_id.empty() && !cats.empty())
+					category_id = cats.front().first;
+			}
+			acc.update_channel(title, category_id, err);
+		}).detach();
+	}
+
+	// The principal platform is streamed by OBS itself; we only set its
+	// metadata above and never open a second output to it.
+	if (!isPrincipal)
+		engine_->start(*c);
 	refreshHeader();
 }
 
@@ -598,6 +633,59 @@ void MultiStreamDock::openGoLive()
 	GoLiveDialog dlg(&cfg_, VerticalCanvas::available(), this);
 	if (dlg.exec() == QDialog::Accepted) {
 		startAllEnabled();
+		pushMainMetadata();
+	}
+}
+
+void MultiStreamDock::pushMainMetadata()
+{
+	// Set the title/category of OBS's own main-output platform when the
+	// user has no channel for it (the synthetic "Principal (OBS)" tab).
+	std::string plat = StreamEngine::obs_main_platform();
+	if (plat.empty())
+		return;
+	for (const auto &ch : cfg_.channels)
+		if (ch.enabled && ch.platform == plat)
+			return; // a matching channel already pushed it
+
+	std::string acc = "main_" + plat;
+	std::string title = cfg_.main_title;
+	std::string cat = cfg_.main_category;
+
+	if (plat == "twitch" && twitch::Account(acc).connected()) {
+		std::thread([acc, title, cat]() {
+			twitch::Account a(acc);
+			std::string err, gid;
+			if (!cat.empty()) {
+				auto cs = a.search_categories(cat, err);
+				for (const auto &c : cs)
+					if (strcasecmp(c.second.c_str(),
+							cat.c_str()) == 0) {
+						gid = c.first;
+						break;
+					}
+				if (gid.empty() && !cs.empty())
+					gid = cs.front().first;
+			}
+			a.update_channel(title, gid, err);
+		}).detach();
+	} else if (plat == "kick" && kick::Account(acc).connected()) {
+		std::thread([acc, title, cat]() {
+			kick::Account a(acc);
+			std::string err, cid;
+			if (!cat.empty()) {
+				auto cs = a.search_categories(cat, err);
+				for (const auto &c : cs)
+					if (strcasecmp(c.second.c_str(),
+							cat.c_str()) == 0) {
+						cid = c.first;
+						break;
+					}
+				if (cid.empty() && !cs.empty())
+					cid = cs.front().first;
+			}
+			a.update_channel(title, cid, err);
+		}).detach();
 	}
 }
 

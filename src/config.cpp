@@ -90,6 +90,8 @@ void MultiStreamConfig::load()
 		return;
 
 	global_title = obs_data_get_string(root, "global_title");
+	main_title = obs_data_get_string(root, "main_title");
+	main_category = obs_data_get_string(root, "main_category");
 	if (obs_data_has_user_value(root, "vertical_bitrate"))
 		vertical_bitrate = (int)obs_data_get_int(root, "vertical_bitrate");
 	if (obs_data_has_user_value(root, "dock_visible"))
@@ -135,6 +137,8 @@ void MultiStreamConfig::save() const
 {
 	obs_data_t *root = obs_data_create();
 	obs_data_set_string(root, "global_title", global_title.c_str());
+	obs_data_set_string(root, "main_title", main_title.c_str());
+	obs_data_set_string(root, "main_category", main_category.c_str());
 	obs_data_set_int(root, "vertical_bitrate", vertical_bitrate);
 	obs_data_set_bool(root, "dock_visible", dock_visible);
 	obs_data_set_bool(root, "dock_floating", dock_floating);

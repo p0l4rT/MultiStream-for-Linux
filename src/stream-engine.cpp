@@ -10,6 +10,8 @@
 #include <QMetaObject>
 #include <QCoreApplication>
 
+#include <cctype>
+
 namespace ms {
 
 const char *state_label(ChannelState s)
@@ -255,6 +257,40 @@ bool StreamEngine::obs_main_output_active()
 	if (main)
 		obs_output_release(main);
 	return active;
+}
+
+std::string StreamEngine::obs_main_platform()
+{
+	obs_service_t *svc = obs_frontend_get_streaming_service();
+	if (!svc)
+		return "";
+	// obs_frontend_get_streaming_service() does not transfer ownership, so
+	// we only release the settings we fetch below.
+	obs_data_t *s = obs_service_get_settings(svc);
+	std::string blob;
+	if (s) {
+		const char *service = obs_data_get_string(s, "service");
+		const char *server = obs_data_get_string(s, "server");
+		if (service)
+			blob += service;
+		blob += ' ';
+		if (server)
+			blob += server;
+		obs_data_release(s);
+	}
+	for (char &c : blob)
+		c = (char)tolower((unsigned char)c);
+
+	auto has = [&](const char *n) {
+		return blob.find(n) != std::string::npos;
+	};
+	if (has("twitch"))
+		return "twitch";
+	if (has("youtube") || has("googleapis") || has("youtu.be"))
+		return "youtube";
+	if (has("kick") || has("live-video.net") || has("global-contribute"))
+		return "kick";
+	return "";
 }
 
 // Attach a channel to OBS's main-output encoders and fan the already-encoded

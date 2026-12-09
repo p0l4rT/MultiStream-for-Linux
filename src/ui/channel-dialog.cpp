@@ -5,6 +5,8 @@
 #include "../tiktok/tiktok-browser.hpp"
 #include "../tiktok/tiktok-api.hpp"
 #include "../twitch/twitch.hpp"
+#include "../kick/kick.hpp"
+#include "oauth-connect.hpp"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -23,6 +25,9 @@
 #include <QMetaObject>
 #include <QDesktopServices>
 #include <QUrl>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QHostAddress>
 
 #include <thread>
 
@@ -65,8 +70,11 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 					     : T("Dlg.CanvasVNo"),
 			 1);
 	canvas_->setCurrentIndex(channel_.canvas == Canvas::Vertical ? 1 : 0);
+	canvas_->setToolTip(T("Dlg.CanvasHelp"));
 	// Vertical stays selectable even without Aitum; we warn on accept.
-	form->addRow(T("Dlg.Canvas"), canvas_);
+	auto *canvasLbl = new QLabel(T("Dlg.Canvas") + "  ⓘ", this);
+	canvasLbl->setToolTip(T("Dlg.CanvasHelp"));
+	form->addRow(canvasLbl, canvas_);
 
 	// Mode: own encoder (manual), reuse OBS's output (relay), or TikTok
 	// Studio. Studio is only meaningful for TikTok.
@@ -77,7 +85,10 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	mode_->setCurrentIndex(channel_.mode == Mode::TikTokStudio ? 2
 			       : channel_.mode == Mode::Relay    ? 1
 								 : 0);
-	form->addRow(T("Dlg.Mode"), mode_);
+	mode_->setToolTip(T("Dlg.ModeHelp"));
+	auto *modeLbl = new QLabel(T("Dlg.Mode") + "  ⓘ", this);
+	modeLbl->setToolTip(T("Dlg.ModeHelp"));
+	form->addRow(modeLbl, mode_);
 
 	// Stacked settings: manual vs tiktok.
 	modeStack_ = new QStackedWidget(this);
@@ -105,6 +116,7 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	twitchStatus_->setWordWrap(true);
 	twitchStatus_->setOpenExternalLinks(true);
 	twitchConnectBtn_ = new QPushButton(twitchBox_);
+	twitchConnectBtn_->setToolTip(T("Dlg.TwitchHelp"));
 	twForm->addRow(twitchStatus_);
 	twForm->addRow(twitchConnectBtn_);
 	twitchTitle_ = new QLineEdit(QString::fromStdString(channel_.title),
@@ -119,6 +131,21 @@ ChannelDialog::ChannelDialog(Channel channel, bool vertical_available,
 	manualForm->addRow(twitchBox_);
 	connect(twitchConnectBtn_, &QPushButton::clicked, this,
 		&ChannelDialog::onConnectTwitch);
+
+	// --- Kick connection; shown only for Kick. Title/category live in the
+	//     go-live window. Credentials come from the local kick-app.json. ---
+	kickBox_ = new QGroupBox(T("Dlg.KickData"), manualPage);
+	auto *kickForm = new QFormLayout(kickBox_);
+	kickStatus_ = new QLabel(kickBox_);
+	kickStatus_->setWordWrap(true);
+	kickConnectBtn_ = new QPushButton(kickBox_);
+	kickConnectBtn_->setToolTip(T("Dlg.KickHelp"));
+	kickForm->addRow(kickStatus_);
+	kickForm->addRow(kickConnectBtn_);
+	kickBox_->hide();
+	manualForm->addRow(kickBox_);
+	connect(kickConnectBtn_, &QPushButton::clicked, this,
+		&ChannelDialog::onConnectKick);
 
 	modeStack_->addWidget(manualPage);
 
@@ -200,6 +227,8 @@ ChannelDialog::~ChannelDialog()
 	// Stop any in-flight Twitch device-code poll running on a worker thread.
 	if (twitchCancel_)
 		*twitchCancel_ = true;
+	if (kickServer_)
+		kickServer_->close();
 }
 
 void ChannelDialog::applyServerForPlatform()
@@ -233,6 +262,12 @@ void ChannelDialog::onPlatformChanged(int)
 		twitchBox_->setVisible(tw);
 		if (tw)
 			refreshTwitchStatus();
+	}
+	if (kickBox_) {
+		bool kk = (id == "kick");
+		kickBox_->setVisible(kk);
+		if (kk)
+			refreshKickStatus();
 	}
 }
 
@@ -480,6 +515,146 @@ void ChannelDialog::onConnectTwitch()
 			},
 			Qt::QueuedConnection);
 	}).detach();
+}
+
+void ChannelDialog::refreshKickStatus()
+{
+	if (!kickConnectBtn_)
+		return;
+	bool conn = !channel_.id.empty() && kick::Account(channel_.id).connected();
+	if (conn) {
+		QString who = QString::fromStdString(
+			kick::Account(channel_.id).login());
+		kickStatus_->setText(who.isEmpty()
+					     ? T("Dlg.KickConnectedPlain")
+					     : T("Dlg.KickConnected").arg(who));
+		kickStatus_->setStyleSheet("color:#53fc18;font-weight:bold;");
+		kickConnectBtn_->setText(T("Dlg.KickReconnect"));
+	} else {
+		kickStatus_->setText(T("Dlg.KickNotConnected"));
+		kickStatus_->setStyleSheet("");
+		kickConnectBtn_->setText(T("Dlg.KickConnect"));
+	}
+}
+
+void ChannelDialog::onConnectKick()
+{
+	if (channel_.id.empty())
+		channel_.id = new_uuid();
+
+	// Ask for the Kick credentials (client_id/secret) if they're not set.
+	if (!kick::load_app_creds().ok) {
+		if (!edit_kick_credentials(this))
+			return;
+	}
+
+	kick::AuthStart start = kick::begin_auth();
+	if (!start.error.empty()) {
+		QMessageBox::warning(this, "Kick",
+				     QString::fromStdString(start.error));
+		return;
+	}
+
+	// Loopback server that catches the OAuth redirect on localhost:3474.
+	if (kickServer_) {
+		kickServer_->close();
+		kickServer_->deleteLater();
+		kickServer_ = nullptr;
+	}
+	kickServer_ = new QTcpServer(this);
+	if (!kickServer_->listen(QHostAddress::LocalHost, 3474)) {
+		QMessageBox::warning(this, "Kick", T("Dlg.KickPortBusy"));
+		kickServer_->deleteLater();
+		kickServer_ = nullptr;
+		return;
+	}
+	kickVerifier_ = start.verifier;
+	kickState_ = start.state;
+
+	kickConnectBtn_->setEnabled(false);
+	kickStatus_->setStyleSheet("");
+	kickStatus_->setText(T("Dlg.KickWaiting"));
+
+	connect(kickServer_, &QTcpServer::newConnection, this, [this]() {
+		QTcpSocket *sock = kickServer_->nextPendingConnection();
+		if (!sock)
+			return;
+		connect(sock, &QTcpSocket::readyRead, this, [this, sock]() {
+			QByteArray req = sock->readAll();
+			// First line: "GET /callback?code=..&state=.. HTTP/1.1"
+			QString line = QString::fromUtf8(req).section("\r\n", 0, 0);
+			QString path = line.section(' ', 1, 1);
+			QString code, state;
+			int q = path.indexOf('?');
+			if (q >= 0) {
+				const QStringList parts =
+					path.mid(q + 1).split('&');
+				for (const QString &p : parts) {
+					if (p.startsWith("code="))
+						code = QUrl::fromPercentEncoding(
+							p.mid(5).toUtf8());
+					else if (p.startsWith("state="))
+						state = QUrl::fromPercentEncoding(
+							p.mid(6).toUtf8());
+				}
+			}
+			QByteArray page =
+				"<html><body style='font-family:sans-serif;"
+				"text-align:center;padding-top:40px'>"
+				"<h2>Kick conectado</h2>"
+				"<p>Ya puedes volver a OBS.</p></body></html>";
+			QByteArray resp =
+				"HTTP/1.1 200 OK\r\nContent-Type: text/html; "
+				"charset=utf-8\r\nContent-Length: " +
+				QByteArray::number(page.size()) +
+				"\r\nConnection: close\r\n\r\n" + page;
+			sock->write(resp);
+			sock->flush();
+			sock->disconnectFromHost();
+
+			if (kickServer_) {
+				kickServer_->close();
+				kickServer_->deleteLater();
+				kickServer_ = nullptr;
+			}
+
+			if (code.isEmpty() ||
+			    state.toStdString() != kickState_) {
+				kickConnectBtn_->setEnabled(true);
+				kickStatus_->setText(T("Dlg.KickAuthFailed"));
+				return;
+			}
+
+			// Exchange the code off the GUI thread.
+			kickStatus_->setText(T("Dlg.KickExchanging"));
+			std::string cid = channel_.id;
+			std::string codeStr = code.toStdString();
+			std::string verifier = kickVerifier_;
+			QPointer<ChannelDialog> self(this);
+			std::thread([self, cid, codeStr, verifier]() {
+				kick::Account acc(cid);
+				std::string err;
+				bool ok = acc.exchange_code(codeStr, verifier, err);
+				QString qerr = QString::fromStdString(err);
+				QMetaObject::invokeMethod(
+					qApp,
+					[self, ok, qerr]() {
+						if (!self)
+							return;
+						self->kickConnectBtn_->setEnabled(
+							true);
+						if (ok)
+							self->refreshKickStatus();
+						else
+							self->kickStatus_->setText(
+								qerr);
+					},
+					Qt::QueuedConnection);
+			}).detach();
+		});
+	});
+
+	QDesktopServices::openUrl(QUrl(QString::fromStdString(start.authorize_url)));
 }
 
 void ChannelDialog::onSavePastedTikTok()

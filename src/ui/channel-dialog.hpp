@@ -16,6 +16,7 @@ class QStackedWidget;
 class QLabel;
 class QPushButton;
 class QGroupBox;
+class QTcpServer;
 
 namespace ms {
 
@@ -36,6 +37,7 @@ private slots:
 	void onSavePastedTikTok();   // manual paste fallback
 	void onLoadTopics();         // fetch TikTok topic list
 	void onConnectTwitch();      // Twitch device-code login
+	void onConnectKick();        // Kick OAuth (PKCE) login
 	void accept() override;
 
 public:
@@ -49,6 +51,7 @@ private:
 	void refreshTikTokConnection(); // paint connect button per session state
 	void fetchTopics(bool userInitiated); // load TikTok topic list (async)
 	void refreshTwitchStatus();     // paint the Twitch connect button/label
+	void refreshKickStatus();       // paint the Kick connect button/label
 
 	Channel channel_;
 	bool vertical_available_;
@@ -77,6 +80,14 @@ private:
 	QLineEdit *twitchTitle_ = nullptr;
 	QLineEdit *twitchCategory_ = nullptr;
 	std::shared_ptr<std::atomic<bool>> twitchCancel_;
+
+	// Kick connection section (shown only for the Kick platform).
+	QGroupBox *kickBox_ = nullptr;
+	QLabel *kickStatus_ = nullptr;
+	QPushButton *kickConnectBtn_ = nullptr;
+	QTcpServer *kickServer_ = nullptr; // loopback catcher for the redirect
+	std::string kickVerifier_;
+	std::string kickState_;
 };
 
 } // namespace ms

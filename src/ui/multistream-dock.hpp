@@ -45,6 +45,7 @@ private:
 	void stopChannel(const std::string &id);
 	void startAllEnabled();
 	void openGoLive();
+	void pushMainMetadata(); // set the OBS main-output platform's title/cat
 	void stopAll();
 
 	void onStatus(const std::string &id, ChannelState st,

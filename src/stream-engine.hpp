@@ -53,6 +53,11 @@ public:
 	// channels can only attach while this is true.
 	static bool obs_main_output_active();
 
+	// Platform id ("twitch", "kick", "youtube") that OBS's own main output
+	// is configured to stream to, inferred from the streaming service; ""
+	// if unknown. Used to avoid double-streaming to that same platform.
+	static std::string obs_main_platform();
+
 	// Stop every active relay channel (used when OBS stops streaming, since
 	// the shared encoders go away with it).
 	void stop_relays();

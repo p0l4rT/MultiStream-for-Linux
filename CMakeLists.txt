@@ -43,7 +43,7 @@ else()
   endif()
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui Network)
 find_package(CURL REQUIRED)
 find_package(SQLite3 REQUIRED)
 
@@ -60,15 +60,17 @@ add_library(${PROJECT_NAME} MODULE
   src/tiktok/tiktok-login.cpp
   src/tiktok/tiktok-browser.cpp
   src/twitch/twitch.cpp
+  src/kick/kick.cpp
   src/ui/multistream-dock.cpp
   src/ui/channel-dialog.cpp
   src/ui/golive-dialog.cpp
+  src/ui/oauth-connect.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 target_link_libraries(${PROJECT_NAME} PRIVATE
   ${OBS_LIBRARIES}
-  Qt6::Widgets Qt6::Core Qt6::Gui
+  Qt6::Widgets Qt6::Core Qt6::Gui Qt6::Network
   CURL::libcurl
   SQLite3::SQLite3
 )
