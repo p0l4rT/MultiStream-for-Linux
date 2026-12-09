@@ -110,15 +110,52 @@ cmake --install build --prefix ~/.config/obs-studio/plugins
 
 ---
 
-## Uso rápido
+## Configuración y uso paso a paso
 
-1. Abre el dock **MultiStream for Linux**.
-2. **＋ Agregar canal** → elige la plataforma y el canvas (H/V).
-   - **TikTok**: modo *LIVE Studio* → **🔗 Conectar con mi navegador**.
-   - **Otras**: pega el server/clave, o déjalo en el preset.
-3. Activa los canales que quieras con su botón.
-4. **● Iniciar Live** → escribe el título → **Transmitir**.
-5. Para / termina por canal, o **Terminar todas**.
+> Pasa el cursor sobre los iconos **ⓘ** de cada ventana para ver una ayuda corta
+> de lo que hace cada campo.
+
+### 1. Agrega tus canales
+1. Abre el dock **MultiStream for Linux** (menú **Docks** de OBS).
+2. **＋ Agregar canal** → elige la **plataforma** y el **canvas**:
+   - **Horizontal** (16:9) o **Vertical** (9:16; necesita el plugin *Aitum
+     Vertical*).
+3. Elige el **modo**:
+   - **Manual** — el plugin codifica y transmite por su cuenta (pega *server* +
+     *clave*).
+   - **Relay** — reusa la salida principal de OBS **sin recodificar** (OBS debe
+     estar en vivo).
+   - **TikTok Studio** — sales en vivo en TikTok solo iniciando sesión.
+
+### 2. Conecta tus cuentas (para fijar título y categoría)
+- **Twitch** — en el canal de Twitch pulsa **Conectar Twitch**: se abre el
+  navegador con un código, lo apruebas y listo. *No necesitas crear ninguna app.*
+- **Kick** — pulsa **Conectar Kick**. La primera vez te pide tus credenciales:
+  1. Crea una app en la sección de **desarrollador de Kick**.
+  2. Registra la URL de redirección **`http://localhost:3474/callback`**
+     (idéntica).
+  3. Pega el **Client ID** y el **Client Secret** en el formulario y **Guardar**.
+  4. Se abre el navegador para autorizar → conectado.
+- **TikTok** — **🔗 Conectar con mi navegador** (usa tu sesión; nunca ve tu
+  contraseña). Los **temas** del LIVE se cargan solos.
+
+### 3. Activa los canales
+Enciende con su botón los canales que quieras lanzar.
+
+### 4. Transmite
+1. **Inicia la transmisión en OBS** (tu salida principal: *Ajustes → Emisión*).
+2. Se abre **sola** la ventana **Iniciar Live**, con una pestaña por canal:
+   - **★ Principal (OBS)** — la plataforma a la que OBS ya transmite. Aquí solo
+     fijas su **título/categoría** (el video **no** se envía dos veces). Si no
+     has conectado esa cuenta, pulsa **Conectar** en esta misma pestaña.
+   - **Twitch / Kick** — Título + Categoría. **TikTok** — Título + Tema.
+3. Rellena cada pestaña y pulsa **Listo — iniciar**.
+4. Se lanzan todos los canales activos (los *relay* reusan la salida de OBS).
+5. Para terminar: por canal, o **Terminar todas**. Si cierras la transmisión de
+   OBS, los *relay* se detienen solos.
+
+> La ventana se abre **cada vez que inicias transmisión en OBS**. Si **cancelas**,
+> OBS sigue transmitiendo solo, sin multistream.
 
 ---
 

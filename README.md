@@ -108,15 +108,50 @@ cmake --install build --prefix ~/.config/obs-studio/plugins
 
 ---
 
-## Quick start
+## Setup & usage, step by step
 
-1. Open the **MultiStream for Linux** dock.
-2. **＋ Add channel** → pick the platform and canvas (H/V).
-   - **TikTok**: *LIVE Studio* mode → **🔗 Connect with my browser**.
-   - **Others**: paste the server/key, or leave the preset.
-3. Toggle on the channels you want with their button.
-4. **● Go Live** → type the title → **Stream**.
-5. Start / stop per channel, or **Stop all**.
+> Hover the **ⓘ** icons in each window for a short hint on what a field does.
+
+### 1. Add your channels
+1. Open the **MultiStream for Linux** dock (OBS **Docks** menu).
+2. **＋ Add channel** → pick the **platform** and the **canvas**:
+   - **Horizontal** (16:9) or **Vertical** (9:16; needs the *Aitum Vertical*
+     plugin).
+3. Pick the **mode**:
+   - **Manual** — the plugin encodes and streams on its own (paste *server* +
+     *key*).
+   - **Relay** — reuse OBS's main output **without a second encode** (OBS must be
+     live).
+   - **TikTok Studio** — go live on TikTok just by logging in.
+
+### 2. Connect your accounts (to set title & category)
+- **Twitch** — on the Twitch channel click **Connect Twitch**: a browser opens
+  with a code, you approve it, done. *No need to register any app.*
+- **Kick** — click **Connect Kick**. The first time it asks for your credentials:
+  1. Create an app in **Kick's developer** section.
+  2. Register the redirect URL **`http://localhost:3474/callback`** (exactly).
+  3. Paste the **Client ID** and **Client Secret** into the form and **Save**.
+  4. The browser opens to authorize → connected.
+- **TikTok** — **🔗 Connect with my browser** (uses your session; never sees your
+  password). LIVE **topics** load automatically.
+
+### 3. Enable the channels
+Toggle on the channels you want to launch.
+
+### 4. Go live
+1. **Start streaming in OBS** (your main output: *Settings → Stream*).
+2. The **Go Live** window opens **automatically**, with one tab per channel:
+   - **★ Principal (OBS)** — the platform OBS already streams to. Here you only
+     set its **title/category** (the video is **not** sent twice). If that account
+     isn't connected yet, click **Connect** right in this tab.
+   - **Twitch / Kick** — Title + Category. **TikTok** — Title + Topic.
+3. Fill each tab and press **Done — go live**.
+4. Every enabled channel launches (*relay* ones reuse OBS's output).
+5. To stop: per channel, or **Stop all**. If you end OBS's stream, the *relay*
+   channels stop on their own.
+
+> The window opens **every time you start streaming in OBS**. If you **cancel**,
+> OBS keeps streaming on its own, without the multistream fan-out.
 
 ---
 
